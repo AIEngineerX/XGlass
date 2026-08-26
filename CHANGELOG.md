@@ -33,6 +33,10 @@ First public version.
   all, so discovery generated nothing and name scoring never fired.
 - Declared fan and tribute accounts are recognised, and the mitigation reads the
   display name only, because any mitigation is an evasion route.
+- Handle history: previously used handles from a public archive, queried only
+  for accounts that already matched. An account wearing a stolen face under a
+  handle it took last month, having previously been something unrelated, is the
+  takeover pattern with evidence attached.
 
 ### Known limitations
 - Off-centre crops defeat matching. Corner-anchored reference fingerprints were

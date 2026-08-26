@@ -56,8 +56,16 @@ all.
 **Identity-template scoring.** A picture match is not fraud. Fan accounts use a
 public figure's photo constantly. What separates an impersonator is how much of
 the real account's template they reproduce (bio text, outbound link, display
-name, handle shape) and what they add on top: lookalike domains, chat funnels,
-"support" naming, an account registered last week.
+name, handle shape) and what they add on top: lookalike domains, off-platform
+funnels, "support" naming, a painted verification tick, a paid blue tick beside
+a stolen face.
+
+**Handle history.** An account's join date is the birthday of its numeric id,
+and it does not move when the handle is sold. A 2014 account renamed last month
+reads as established while being brand new as an identity. XGlass reads the
+rename date from the profile and, for accounts that already matched, checks a
+public archive for the handles that account previously used. "Previously
+@soccerfan2011" is the receipt.
 
 **Cluster detection.** Scored one at a time, a coordinated network reads as a set
 of harmless fan accounts. The pattern exists only between candidates, so XGlass

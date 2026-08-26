@@ -21,9 +21,22 @@ validated against X's own grammar (`\A[A-Za-z0-9_]{1,15}\Z` — `\Z`, not `$`, b
 one. Separately, only two hosts may ever be contacted — `api.fxtwitter.com` and
 `pbs.twimg.com`, and that allowlist is re-checked **on every redirect hop**
 rather than trusted once, so an upstream redirect cannot walk the fetcher onto
-an internal address. Port is pinned to 443 and the CDN host is pinned to
-`/profile_images/`-style paths, so a manipulated avatar URL cannot reach an
+an internal address. Port is pinned to 443, and every host except the profile
+API is pinned to specific path prefixes, so a manipulated URL cannot reach an
 arbitrary port or object. Redirects are capped at three.
+
+| Host | For | Path pin |
+|---|---|---|
+| `api.fxtwitter.com` | public profile data | none |
+| `pbs.twimg.com` | pictures | `/profile_images/`, `/profile_banners/`, `/media/` |
+| `api.memory.lol` | observed handle history | `/v1/tw/` |
+
+`api.memory.lol` is a public archive of X handle history. It is queried **only
+for accounts that already matched**, never for the candidate list, so it sees a
+handful of account ids per scan rather than every handle guessed. Its failures
+are swallowed rather than raised: history is an enrichment and must not fail a
+scan. If you would rather not contact it at all, remove it from `ALLOWED` and
+`handle_history` returns empty.
 
 **Decompression bombs.** `Pillow`'s global pixel ceiling is lowered to 40
 megapixels, well below its default. Downloads are streamed and abandoned past

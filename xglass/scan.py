@@ -18,7 +18,8 @@ from typing import Callable, List, Optional, Sequence
 from PIL import Image
 
 from . import discovery, hashing, scoring
-from .sources import Profile, SourceError, fetch_image, fetch_profile, require_handle, _session
+from .sources import (Profile, SourceError, fetch_image, fetch_profile,
+                      handle_history, require_handle, _session)
 
 DEFAULT_WORKERS = 8
 DEFAULT_LIMIT = 250
@@ -142,6 +143,17 @@ def scan(
         result.existing += 1
         if d > threshold:
             return None
+
+        # Only matches get enriched. History costs a request each, and asking
+        # for every candidate would triple the scan for data used on a handful.
+        try:
+            limiter.wait()
+            history = handle_history(profile.user_id, session)
+            profile.past_handles = tuple(
+                h for h in history if h.lower() != profile.handle.lower())
+        except Exception:
+            profile.past_handles = ()
+
         return scoring.Verdict(
             profile=profile,
             distance=d,

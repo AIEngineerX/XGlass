@@ -37,6 +37,10 @@ HANDLE_RE = re.compile(r"\A[A-Za-z0-9_]{1,15}\Z")
 ALLOWED: dict[str, tuple[str, ...]] = {
     "api.fxtwitter.com": (),
     "pbs.twimg.com": ("/profile_images/", "/profile_banners/", "/media/"),
+    # Public archive of observed X handle history, keyed by account id. Read
+    # only, no auth. Queried for matched candidates only, never for the whole
+    # candidate list, so it adds one request per match rather than per check.
+    "api.memory.lol": ("/v1/tw/",),
 }
 ALLOWED_HOSTS = frozenset(ALLOWED)
 ALLOWED_PORTS = frozenset({443, None})      # None = the https default
@@ -143,6 +147,8 @@ class Profile:
     protected: bool = False
     renamed_at: Optional[datetime] = None
     rename_count: int = 0
+    # {handle: (first_seen, last_seen)} from the public archive, oldest first.
+    past_handles: tuple = ()
     bio_urls: tuple = ()          # links inside the bio, not the website field
     raw: dict = field(default_factory=dict, repr=False)
 
@@ -287,6 +293,51 @@ def fetch_profile(handle: str, session: Optional[requests.Session] = None) -> Op
 # other explicit sizes. Anything under 400px is too small to fingerprint well,
 # so normalise every known variant rather than a hand-listed three.
 _SIZE_SUFFIX = re.compile(r"_(?:normal|bigger|mini|\d{2,4}x\d{2,4})(?=\.[A-Za-z0-9]+$|$)")
+
+
+HISTORY_ENDPOINT = "https://api.memory.lol/v1/tw/id/{user_id}"
+
+
+def handle_history(user_id: str, session: Optional[requests.Session] = None) -> dict:
+    """Handles this account has been observed using, oldest first.
+
+    X exposes that a handle changed and when, but never what it was before.
+    This is a public archive of observed names, so it is partial by nature: it
+    only knows what it crawled. An empty result means "not archived", never
+    "never renamed".
+
+    Returns {handle: (first_seen, last_seen)}. Failures return {} rather than
+    raising, because history is an enrichment and must not fail a scan.
+    """
+    if not str(user_id).isdigit():
+        return {}
+    try:
+        resp = _get(HISTORY_ENDPOINT.format(user_id=user_id), session, stream=True)
+        if resp.status_code != 200:
+            return {}
+        body = bytearray()
+        for chunk in resp.iter_content(32 * 1024):
+            body.extend(chunk)
+            if len(body) > MAX_PROFILE_BYTES:
+                return {}
+        payload = json.loads(body)
+    except Exception:
+        return {}
+    finally:
+        try:
+            resp.close()
+        except Exception:
+            pass
+
+    names = payload.get("screen_names") or {}
+    out = {}
+    for handle, span in names.items():
+        if isinstance(span, list) and span:
+            out[handle] = (span[0], span[-1] if len(span) > 1 else span[0])
+        else:
+            out[handle] = ("", "")
+    # Oldest first, so "previously known as" reads in the right order.
+    return dict(sorted(out.items(), key=lambda kv: kv[1][0]))
 
 
 def full_size(avatar_url: str) -> str:

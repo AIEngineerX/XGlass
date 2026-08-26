@@ -357,6 +357,13 @@ def score(candidate: Profile, reference: Profile, distance: int,
     renamed = candidate.days_since_rename
     if age is not None and age < NEW_ACCOUNT_DAYS:
         signals.append(Signal("new_account", f"Account created {age} days ago", 15))
+    elif candidate.past_handles:
+        # The archive knows this account under another name. A handle the
+        # account no longer uses, unrelated to the one it now wears, is the
+        # aged-takeover pattern with the receipt attached.
+        previous = ", ".join("@" + h for h in candidate.past_handles[:2])
+        signals.append(Signal("was_known_as",
+                              f"Previously used {previous}", 30))
     elif renamed is not None and renamed < RENAME_WINDOW_DAYS:
         # An old join date is not innocence. A 2014 account bought and renamed
         # last week reads as established while being brand new as an identity,

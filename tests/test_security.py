@@ -103,7 +103,30 @@ def test_allowed_hosts_pass(url):
 
 
 def test_the_allowlist_is_small_and_explicit():
-    assert sources.ALLOWED_HOSTS == frozenset({"api.fxtwitter.com", "pbs.twimg.com"})
+    """This test exists to make widening the network surface a decision.
+
+    Every host here is somewhere user input can send a request. Adding one
+    should require editing this line and saying why in SECURITY.md, not just
+    appending to a set.
+    """
+    assert sources.ALLOWED_HOSTS == frozenset({
+        "api.fxtwitter.com",     # profile data
+        "pbs.twimg.com",         # pictures, path-pinned
+        "api.memory.lol",        # observed handle history, matches only
+    })
+
+
+def test_the_history_host_is_path_pinned():
+    with pytest.raises(UnsafeURL):
+        sources._check_host("https://api.memory.lol/admin")
+    sources._check_host("https://api.memory.lol/v1/tw/id/12")
+
+
+def test_handle_history_never_raises():
+    """History is an enrichment. A failure there must not fail a scan."""
+    assert sources.handle_history("") == {}
+    assert sources.handle_history("not-an-id") == {}
+    assert sources.handle_history("../../etc") == {}
 
 
 # --- image handling ---------------------------------------------------------

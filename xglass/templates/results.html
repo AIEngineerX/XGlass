@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% set r = r %}
 {% set KEY = ['name_is_handle','bio_verbatim','homoglyph','brandjack','support_pose',
-              'cluster','wears_both','paid_check','fake_check','lure'] %}
+              'cluster','wears_both','paid_check','fake_check','lure',
+              'was_known_as','renamed_recently'] %}
 {% block title %}XGlass — @{{ r.reference.handle }}{% endblock %}
 
 {% block body %}
@@ -82,6 +83,7 @@
       <div><dt>the picture</dt><dd>{{ v.match_note }}</dd></div>
       <div><dt>followers</dt><dd>{{ "{:,}".format(v.reach) }}</dd></div>
       {% if v.profile.joined %}<div><dt>created</dt><dd>{{ v.profile.joined.strftime('%b %Y') }}</dd></div>{% endif %}
+      {% if v.profile.past_handles %}<div><dt>previously</dt><dd class="warn">{% for h in v.profile.past_handles[:3] %}@{{ h }}{{ ", " if not loop.last }}{% endfor %}</dd></div>{% endif %}
       {% if v.profile.link %}<div><dt>links to</dt><dd class="warn">{{ v.profile.link }}</dd></div>{% endif %}
     </dl>
     {% if v.profile.bio %}<div class="bio">{{ v.profile.bio }}</div>{% endif %}
