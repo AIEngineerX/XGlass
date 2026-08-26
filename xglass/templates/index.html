@@ -13,27 +13,36 @@
 
 <form class="pane scan" data-glass id="scanForm" autocomplete="off">
   <div class="field">
-    <label for="handle">Account to protect</label>
-    <div class="hint">The real account. XGlass uses its picture and searches the handles around its name.</div>
+    <label for="handle">Whose face are you looking for?</label>
+    <div class="hint">The real account. Yours, or one you are checking on.</div>
     <div class="at">
       <span>@</span>
-      <input type="text" id="handle" name="handle" placeholder="realuser07"
+      <input type="text" id="handle" name="handle" placeholder="yourhandle"
              maxlength="15" pattern="[A-Za-z0-9_]{1,15}" required
-             spellcheck="false" autocapitalize="none">
+             spellcheck="false" autocapitalize="none" autofocus>
     </div>
   </div>
 
   <div class="field">
-    <label for="picture">Different picture <span style="color:var(--faint);font-weight:400">— optional</span></label>
-    <div class="hint">Only if you want to search for a picture the account isn't using now, like an older one.</div>
+    <label for="picture">Search for a different picture
+      <span style="color:var(--faint);font-weight:400">optional</span></label>
+    <div class="hint">By default XGlass uses that account's current picture. Add a file here to
+      look for an older one instead, or a picture you were sent.</div>
     <label class="drop" id="drop" for="picture">
-      <img class="thumb" id="thumb" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">
+      <span class="thumb" id="thumb" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="3"/>
+          <circle cx="8.5" cy="8.5" r="1.8"/><path d="m21 15-5-5L5 21"/>
+        </svg>
+      </span>
       <span class="txt"><b id="dropTitle">Drop a picture here</b>or click to choose a file</span>
       <input type="file" id="picture" name="picture" accept="image/png,image/jpeg,image/webp,image/gif">
     </label>
   </div>
 
   <button class="go" type="submit" id="go">Scan for copies</button>
+  <p class="afterbutton">Checks a few hundred lookalike handles. Takes about a minute.</p>
   <div class="err" id="err" role="alert"></div>
 
   <div class="prog" id="prog" hidden>
@@ -70,7 +79,12 @@
   function showFile(file) {
     if (!file) return;
     dropTitle.textContent = file.name;
-    thumb.src = URL.createObjectURL(file);
+    thumb.innerHTML = '';
+    var preview = new Image();
+    preview.src = URL.createObjectURL(file);
+    preview.alt = '';
+    thumb.appendChild(preview);
+    thumb.classList.add('has-image');
   }
   picture.addEventListener('change', function () { showFile(picture.files[0]); });
   ['dragenter', 'dragover'].forEach(function (e) {

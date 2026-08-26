@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% set r = r %}
-{% set KEY = ['name_is_handle','bio_verbatim','homoglyph','brandjack','support_pose','cluster'] %}
+{% set KEY = ['name_is_handle','bio_verbatim','homoglyph','brandjack','support_pose',
+              'cluster','wears_both','paid_check','fake_check','lure'] %}
 {% block title %}XGlass — @{{ r.reference.handle }}{% endblock %}
 
 {% block body %}
@@ -74,7 +75,9 @@
       <a class="handle" href="{{ v.profile.profile_url }}" target="_blank" rel="noopener">@{{ v.profile.handle }}</a>
       <span class="badge t-{{ v.tier }}">{{ v.tier_label }}</span>
     </div>
-    <div class="dn">{{ v.profile.name }}{% if v.profile.verified %} · verified{% endif %}</div>
+    <div class="dn">{{ v.profile.name }}{% if v.profile.verified %}
+      · {{ {'government': 'government tick', 'organization': 'business tick'}.get(v.profile.verified_type, 'paid blue tick') }}
+    {% endif %}</div>
     <dl class="facts">
       <div><dt>the picture</dt><dd>{{ v.match_note }}</dd></div>
       <div><dt>followers</dt><dd>{{ "{:,}".format(v.reach) }}</dd></div>
@@ -83,7 +86,7 @@
     </dl>
     {% if v.profile.bio %}<div class="bio">{{ v.profile.bio }}</div>{% endif %}
     <ul class="why">
-      {% for s in v.signals %}<li{% if s.code in KEY %} class="key"{% endif %}>{{ s.text }}</li>{% endfor %}
+      {% for s in v.signals %}<li class="{% if s.code == 'tribute' %}calm{% elif s.code in KEY %}key{% endif %}">{{ s.text }}</li>{% endfor %}
     </ul>
   </div>
 </article>
@@ -93,8 +96,10 @@
 <section class="pane empty" data-glass>
   <h2>Nothing is copying this picture</h2>
   <p>XGlass checked {{ "{:,}".format(r.existing) }} real accounts across the name variations
-     around @{{ r.reference.handle }} and found none using this profile picture.
-     Impersonators appear and vanish quickly, so it's worth running again later.</p>
+     around @{{ r.reference.handle }} and found none using this profile picture.</p>
+  <p style="margin-top:12px">This is not an all-clear. A fake on an unrelated
+     handle would not be found by a handle search, and impersonators appear and
+     vanish quickly. Worth running again later.</p>
 </section>
 {% endif %}
 
@@ -109,11 +114,14 @@
      at once means a great deal. Accounts marked
      <em>{{ tier_label['USES_PICTURE'] }}</em> have not been reviewed by anyone and
      are not accusations.</p>
-  <p><b>Limits worth knowing.</b> XGlass matches one picture, so it cannot find a
-     different photograph of the same person. It searches the name-space around a
-     handle rather than all of X, so an impersonator using an unrelated name will
-     be missed. Pictures load live from X — a broken one means that account changed
-     it or is gone.
+  <p><b>What this scan cannot see.</b> The most common fake today copies the
+     display name and the picture but uses an unrelated handle, like
+     <code>@user48291011</code>. XGlass finds accounts by searching handles around
+     the real one, so that shape is invisible to it. A clean result here does not
+     mean nobody is impersonating you.</p>
+  <p>It also matches one picture rather than a face, so a different photograph of
+     the same person will not be found. Pictures load live from X, so a broken one
+     means that account changed it or is gone.
      <a href="/api/scan/{{ job }}/json">Download this scan as JSON</a> ·
      <a href="/">Run another scan</a></p>
 </footer>

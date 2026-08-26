@@ -32,9 +32,40 @@ from .sources import Profile
 
 # Matched against parsed hosts, never as substrings. "telegram" as a substring
 # flags example.com/telegram-guide, which is a blog post, not a funnel.
+# Where a cloned account sends people. Chat apps, link-in-bio pages and payment
+# handles are all off-platform funnels; the real account rarely uses them and an
+# impersonator almost always does.
 FUNNEL_HOSTS = frozenset({
+    # chat
     "t.me", "telegram.me", "telegram.org", "discord.gg", "discord.com",
-    "wa.me", "whatsapp.com", "chat.whatsapp.com",
+    "wa.me", "whatsapp.com", "chat.whatsapp.com", "signal.me",
+    # link-in-bio
+    "linktr.ee", "beacons.ai", "stan.store", "allmylinks.com", "carrd.co",
+    "lnk.bio", "linkin.bio", "bio.link", "solo.to", "koji.to", "milkshake.app",
+    # payment and booking
+    "cash.app", "paypal.me", "venmo.com", "buymeacoffee.com", "ko-fi.com",
+    "calendly.com", "cal.com",
+})
+
+# Words that describe what a cloned account wants, matched as whole tokens.
+LURE_WORDS = frozenset({
+    "airdrop", "giveaway", "whitelist", "presale", "mint", "claim",
+    "recovery", "restore", "wallet", "seed", "metamask", "wallets",
+    "collab", "collabs", "sponsorship", "promo",
+})
+
+# Glyphs used to fake a verification badge in the display name, where X renders
+# no badge at all. Someone painting a tick next to a stolen face is not doing it
+# innocently.
+FAKE_CHECK = frozenset("✓✔✅☑☑️🗸🗹")
+
+# Words that announce an account is a tribute rather than the person. A fan page
+# using the picture and the name is doing exactly what a fan page does, and it
+# must not be scored as though it were hiding that.
+TRIBUTE_WORDS = frozenset({
+    "fan", "fans", "fanpage", "fanclub", "tribute", "parody", "unofficial",
+    "community", "army", "tribe", "daily", "clips", "updates", "archive",
+    "quotes", "news", "bot", "commentary", "appreciation",
 })
 # Matched against whole tokens. As substrings, "verify" flags @verifynow and
 # "official" flags every "Official Fan Club" on the platform.
@@ -43,6 +74,8 @@ SUPPORT_WORDS = frozenset({
     "customercare", "care", "service", "official",
 })
 NEW_ACCOUNT_DAYS = 180
+# A handle taken this recently is a new identity regardless of the join date.
+RENAME_WINDOW_DAYS = 120
 # Two accounts sharing a display name and a stolen picture is already a
 # pattern, and pairs are the common case. The bonus scales with size so a pair
 # nudges rather than convicts.
@@ -115,6 +148,10 @@ class Verdict:
         return [s.text for s in self.signals]
 
 
+def codes_so_far(signals) -> set:
+    return {s.code for s in signals}
+
+
 def _normalise(text: str) -> str:
     return re.sub(r"[^a-z0-9 ]", "", (text or "").lower()).strip()
 
@@ -131,18 +168,56 @@ def _deglyph(text: str) -> str:
 # name can contain any Unicode, so "Ѕilver Fox" with a Cyrillic Ѕ would
 # otherwise form its own cluster and hide alongside the real one.
 CONFUSABLES = str.maketrans({
+    # Cyrillic and Greek characters that render as Latin ones.
     "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y",
     "ѕ": "s", "і": "i", "ј": "j", "к": "k", "м": "m", "н": "h", "т": "t",
     "в": "b", "ԁ": "d", "ɡ": "g", "ν": "v", "ο": "o", "α": "a", "ρ": "p",
     "τ": "t", "υ": "u", "ι": "i", "κ": "k", "ϲ": "c", "ѐ": "e",
+    # Latin letters carrying a stroke or bar. NFKD leaves these alone because
+    # they are single code points, not base + combining mark, so a display name
+    # like "Ghøst" would otherwise yield no usable identity word at all.
+    "ø": "o", "đ": "d", "ð": "d", "ł": "l", "ħ": "h", "ŧ": "t", "ƀ": "b",
+    "ı": "i", "ȷ": "j", "ɵ": "o", "ɸ": "o", "ʉ": "u", "ɇ": "e", "ɉ": "j",
 })
+LIGATURES = {"æ": "ae", "œ": "oe", "ß": "ss", "þ": "th", "Æ": "ae", "Œ": "oe"}
 
 
 def fold(text: str) -> str:
-    """Normalise away accents and Latin-lookalike characters."""
-    decomposed = unicodedata.normalize("NFKD", text or "")
-    stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
+    """Strip accents, ligatures, strokes and Latin-lookalike characters.
+
+    A display name can be any Unicode, and stylised names are the norm on X
+    rather than the exception. Without folding, "Ghøst" and "Café" produce no
+    identity words, so neither discovery nor name scoring has anything to work
+    with.
+
+    Invisible formatting characters go too. A zero-width space between letters
+    defeats string equality while looking identical on screen, and a
+    right-to-left override reverses how a name renders in some clients. Both
+    are deliberate spoofing tools, not incidental.
+    """
+    text = text or ""
+    for src, dst in LIGATURES.items():
+        text = text.replace(src, dst)
+    # NFKD also folds fullwidth forms and mathematical alphanumerics.
+    decomposed = unicodedata.normalize("NFKD", text)
+    stripped = "".join(c for c in decomposed
+                       if not unicodedata.combining(c)
+                       and unicodedata.category(c) != "Cf")
     return stripped.lower().translate(CONFUSABLES)
+
+
+def words(text: str, minimum: int = 4) -> list:
+    """Identity words from a display name, folded first.
+
+    Non-Latin scripts are kept whole at a shorter minimum: three characters is
+    a complete word in Chinese or Japanese, where four is a phrase.
+    """
+    out = []
+    for token in re.findall(r"\w+", fold(text), flags=re.UNICODE):
+        floor = minimum if token.isascii() else 2
+        if len(token) >= floor:
+            out.append(token)
+    return out
 
 
 def cluster_key(display_name: str) -> str:
@@ -150,12 +225,15 @@ def cluster_key(display_name: str) -> str:
 
     Emoji and a leading article must not split one identity in two: "The Silver
     Fox" and "Silver Fox" are the same squat. Nor should a Cyrillic lookalike
-    character. Word boundaries matter in the article stripping — without them,
-    removing "a" turns "black" into "bl ck".
+    character, nor spacing: "Elon Musk" and "ElonMusk" are one squat, and
+    keeping the space filed them as two clusters.
+
+    Word boundaries matter in the article stripping. Without them, removing the
+    article "a" turns "black" into "bl ck".
     """
     text = re.sub(r"[^\w ]", " ", fold(display_name), flags=re.UNICODE)
     text = re.sub(r"\b(the|a|an|official|real)\b", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
+    return re.sub(r"\s+", "", text)
 
 
 def _hosts(*urls: str) -> set:
@@ -181,14 +259,11 @@ def _tokens(text: str) -> set:
 
 
 def _identity_words(reference: Profile) -> List[str]:
-    words = {reference.handle.lower()}
-    for word in re.findall(r"[a-z0-9]+", (reference.name or "").lower()):
-        if len(word) >= 4:
-            words.add(word)
-    joined = "".join(re.findall(r"[a-z]+", (reference.name or "").lower())[:2])
+    found = {reference.handle.lower()} | set(words(reference.name))
+    joined = "".join(words(reference.name, minimum=3)[:2])
     if len(joined) >= 6:
-        words.add(joined)
-    return sorted(words)
+        found.add(joined)
+    return sorted(found)
 
 
 def score(candidate: Profile, reference: Profile, distance: int,
@@ -260,9 +335,58 @@ def score(candidate: Profile, reference: Profile, distance: int,
         signals.append(Signal("support_pose",
                               "Poses as an official or support account", 30))
 
+    # A paid tick is not authenticity. Impersonators buy Premium so they rank in
+    # People search, get reply priority in busy threads, and survive the glance
+    # that asks "is this verified?". Government and business types are ID-gated
+    # and rare on fakes; individual Blue is the one that gets bought.
+    if candidate.verified and candidate.verified_type in ("individual", "blue", ""):
+        if codes_so_far(signals) & {"name_is_handle", "name_claims"}:
+            signals.append(Signal("paid_check",
+                                  "Paid for a blue tick while using this identity", 20))
+
+    if any(glyph in name for glyph in FAKE_CHECK):
+        signals.append(Signal("fake_check",
+                              "Paints a verification tick into the display name", 25))
+
+    lures = (_tokens(candidate.bio) | name_tokens) & LURE_WORDS
+    if lures:
+        signals.append(Signal("lure",
+                              f"Bio offers {'/'.join(sorted(lures)[:2])}", 20))
+
     age = candidate.age_days
+    renamed = candidate.days_since_rename
     if age is not None and age < NEW_ACCOUNT_DAYS:
         signals.append(Signal("new_account", f"Account created {age} days ago", 15))
+    elif renamed is not None and renamed < RENAME_WINDOW_DAYS:
+        # An old join date is not innocence. A 2014 account bought and renamed
+        # last week reads as established while being brand new as an identity,
+        # and it was scoring *better* than an obvious fresh squat.
+        signals.append(Signal("renamed_recently",
+                              f"Old account, but took this handle {renamed} days ago", 25))
+
+    # An account that says it is a fan page is doing openly what an impersonator
+    # hides. It still uses the picture and the name, so it must not collect the
+    # combination weight below for behaviour it has declared.
+    #
+    # The display name only, deliberately. Any mitigation is an evasion route,
+    # and "fan" buried in a handle or a bio line costs an impersonator nothing.
+    # Putting it in the display name is different: that is the field a victim's
+    # audience actually reads, and it undermines the impersonation to do it.
+    tribute = name_tokens & TRIBUTE_WORDS
+    if tribute:
+        signals.append(Signal("tribute",
+                              f"Describes itself as a {sorted(tribute)[0]} account", 0))
+
+    # Wearing the face and the name together is the impersonation, and it was
+    # scoring 35 against a 45 threshold: below "suspicious". A cloned picture
+    # plus a cloned display name on an unrelated handle, with an original bio,
+    # is the commonest real shape and the hardest for a victim to get removed,
+    # and the tool was filing it under "uses the picture". The parts are only
+    # weak separately.
+    codes = {s.code for s in signals}
+    if "picture" in codes and codes & {"name_is_handle", "name_claims"} and not tribute:
+        signals.append(Signal("wears_both",
+                              "Uses the picture and the name together", 20))
 
     running = sum(s.weight for s in signals)
     if candidate.followers < 1000 and running >= 40:

@@ -90,7 +90,13 @@ input[type=text]::placeholder{color:var(--faint)}
   transition:border-color .18s,background .18s}
 .drop:hover,.drop.over{border-color:var(--cyan);background:rgba(0,212,255,.07)}
 .drop input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.drop .thumb{width:52px;height:52px;border-radius:12px;flex:none;object-fit:cover;background:rgba(255,255,255,.07)}
+.drop .thumb{width:52px;height:52px;border-radius:12px;flex:none;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);color:var(--faint)}
+.drop .thumb svg{width:22px;height:22px}
+.drop .thumb img{width:100%;height:100%;object-fit:cover}
+.drop .thumb.has-image{border-color:transparent;background:none}
+.afterbutton{margin:12px 0 0;text-align:center;color:var(--faint);font-size:12.5px}
 .drop .txt{font-size:13.5px;color:var(--dim)}
 .drop .txt b{display:block;color:var(--ink);font-weight:500;margin-bottom:2px}
 .row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
@@ -162,6 +168,8 @@ tr:last-child td{border-bottom:none}
 .why li{font:400 12.5px "IBM Plex Sans",sans-serif;color:var(--dim);padding:6px 12px;border-radius:9px;
         background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08)}
 .why li.key{color:#ffc9d8;background:rgba(255,45,120,.11);border-color:rgba(255,45,120,.26)}
+/* A declared fan page is mitigating evidence, so it must not read as an alarm. */
+.why li.calm{color:#a9e6c0;background:rgba(60,200,120,.10);border-color:rgba(60,200,120,.24)}
 
 .empty{padding:44px 34px;text-align:center}
 .empty h2{margin:0 0 10px;font-size:22px}

@@ -126,9 +126,30 @@ def test_a_certain_small_fake_still_outranks_a_vague_large_one_on_confidence():
 
     assert certain_but_tiny.score > vague_but_huge.score
     assert certain_but_tiny.tier == "IMPERSONATION"
-    assert vague_but_huge.tier == "USES_PICTURE"
+    # The large account wears the name and the face without declaring itself a
+    # fan page, which is suspicious on its own, but it copies nothing else.
+    assert vague_but_huge.tier == "SUSPICIOUS"
     # Reach is reported separately precisely so a reader can weigh this.
     assert vague_but_huge.reach > certain_but_tiny.reach
+
+
+def test_declaring_yourself_a_fan_page_is_treated_as_declaring_it():
+    """Using the picture and the name is what a fan page does. Hiding it is
+    what an impersonator does."""
+    fan = verdict(profile("someacct", name="Silver Fox Fan Page", followers=4_000))
+    hidden = verdict(profile("someacct2", name="Silver Fox", followers=4_000))
+    assert "tribute" in codes(fan)
+    assert "wears_both" not in codes(fan)
+    assert "wears_both" in codes(hidden)
+    assert fan.score < hidden.score
+
+
+def test_tribute_wording_only_counts_in_the_display_name():
+    """Any mitigation is an evasion route. "fan" in a handle costs an
+    impersonator nothing; in the display name it undermines the fake."""
+    sneaky = verdict(profile("silverfoxfan99", name="Silver Fox", followers=4_000))
+    assert "tribute" not in codes(sneaky)
+    assert "wears_both" in codes(sneaky)
 
 
 # --- clusters --------------------------------------------------------------

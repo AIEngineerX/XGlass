@@ -41,7 +41,10 @@ ALLOWED: dict[str, tuple[str, ...]] = {
 ALLOWED_HOSTS = frozenset(ALLOWED)
 ALLOWED_PORTS = frozenset({443, None})      # None = the https default
 
-PROFILE_ENDPOINT = "https://api.fxtwitter.com/{handle}"
+# v2 carries about_account, which is the only place a handle rename shows up.
+# A purchased 2014 account renamed last week is the shape an old join date
+# otherwise reads as innocent.
+PROFILE_ENDPOINT = "https://api.fxtwitter.com/2/profile/{handle}?about_account=1"
 USER_AGENT = "XGlass/0.1 (+https://github.com/AIEngineerX/XGlass)"
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024        # 8 MB
@@ -129,7 +132,17 @@ class Profile:
     following: int = 0
     joined: Optional[datetime] = None
     verified: bool = False
+    # X's `verified` is true for any paying Premium subscriber. The type is what
+    # carries meaning: government and business are ID-gated, individual is $8.
+    verified_type: str = ""       # individual | organization | government | ""
     avatar_url: str = ""
+    banner_url: str = ""
+    # The account id is the only stable identity. Handles are aliases and can be
+    # sold, renamed and re-registered.
+    user_id: str = ""
+    protected: bool = False
+    renamed_at: Optional[datetime] = None
+    rename_count: int = 0
     bio_urls: tuple = ()          # links inside the bio, not the website field
     raw: dict = field(default_factory=dict, repr=False)
 
@@ -142,6 +155,12 @@ class Profile:
     @property
     def profile_url(self) -> str:
         return f"https://x.com/{self.handle}"
+
+    @property
+    def days_since_rename(self) -> Optional[int]:
+        if not self.renamed_at:
+            return None
+        return (datetime.now(timezone.utc) - self.renamed_at).days
 
 
 def _bio_urls(user: dict) -> tuple:
@@ -171,6 +190,17 @@ def _bio_urls(user: dict) -> tuple:
             seen.add(key)
             unique.append(url)
     return tuple(unique[:10])
+
+
+def _parse_iso(value) -> Optional[datetime]:
+    """ISO-8601 timestamp from about_account, which uses a different format
+    from the joined field."""
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
 
 
 def _parse_joined(value: str) -> Optional[datetime]:
@@ -230,6 +260,8 @@ def fetch_profile(handle: str, session: Optional[requests.Session] = None) -> Op
     website = user.get("website") or {}
     verification = user.get("verification") or {}
     bio_urls = _bio_urls(user)
+    about = user.get("about_account") or {}
+    renames = about.get("username_changes") or {}
     return Profile(
         handle=user.get("screen_name") or h,
         name=user.get("name") or "",
@@ -239,7 +271,13 @@ def fetch_profile(handle: str, session: Optional[requests.Session] = None) -> Op
         following=int(user.get("following") or 0),
         joined=_parse_joined(user.get("joined") or ""),
         verified=bool(verification.get("verified")),
+        verified_type=(verification.get("type") or "").lower(),
         avatar_url=user.get("avatar_url") or "",
+        banner_url=user.get("banner_url") or "",
+        user_id=str(user.get("id") or ""),
+        protected=bool(user.get("protected")),
+        renamed_at=_parse_iso(renames.get("last_changed_at")),
+        rename_count=int(renames.get("count") or 0),
         bio_urls=bio_urls,
         raw=user,
     )
@@ -290,7 +328,9 @@ def decode_image(data: bytes) -> Image.Image:
         img.verify()                      # structural check, consumes the file
         img = Image.open(io.BytesIO(data))
         if img.width * img.height > MAX_IMAGE_PIXELS:
-            raise SourceError("Image dimensions exceed the limit")
+            raise SourceError(
+                f"That picture is {img.width}x{img.height}, over the "
+                f"{MAX_IMAGE_PIXELS // 1_000_000} megapixel limit")
 
         # A photo straight off a phone carries its orientation in EXIF rather
         # than in the pixels. Without this, an uploaded reference hashes in
@@ -308,5 +348,11 @@ def decode_image(data: bytes) -> Image.Image:
         return img.convert("RGB")
     except SourceError:
         raise
+    except Image.DecompressionBombError as exc:
+        # Pillow's own ceiling fires before ours on some formats. Say which
+        # limit was hit rather than reporting a generic decode failure.
+        raise SourceError(
+            f"That picture is too large to process safely "
+            f"(over {MAX_IMAGE_PIXELS // 1_000_000} megapixels)") from exc
     except Exception as exc:
         raise SourceError("That file could not be read as an image") from exc

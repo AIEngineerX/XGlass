@@ -16,6 +16,11 @@ from PIL import Image, ImageOps
 
 HASH_SIZE = 16
 BITS = HASH_SIZE * HASH_SIZE          # 256
+# Cropping and padding a very small picture produces a zero-size box, which
+# Pillow rejects. X does serve tiny avatars, and an upload can be any size, so
+# anything smaller than this is scaled up first. A picture this small carries
+# almost no signal either way; the point is not to crash.
+MIN_WORKING_SIZE = 64
 # Measured against 68 unrelated real profile pictures, the closest genuinely
 # unrelated pair sits at 78 — so a threshold of 78 has no margin at all. The
 # earlier figure of 104 came from a single scan's candidate pool, which was not
@@ -108,6 +113,11 @@ def reference_set(img: Image.Image, hash_size: int = HASH_SIZE) -> List[int]:
     against this set.
     """
     img = img.convert("RGB")
+    if min(img.size) < MIN_WORKING_SIZE:
+        scale = MIN_WORKING_SIZE / min(img.size)
+        img = img.resize((max(int(img.width * scale), MIN_WORKING_SIZE),
+                          max(int(img.height * scale), MIN_WORKING_SIZE)),
+                         Image.Resampling.LANCZOS)
     out: List[int] = []
     for frac in CROP_LEVELS:
         variant = _crop(img, frac)

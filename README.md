@@ -89,9 +89,12 @@ none.
   Corner-anchored reference fingerprints were built and measured: they cover a
   crop at exactly the level fingerprinted and miss one two points away. This is
   the most effective evasion, and it is open.
-- **It searches a name-space, not all of X.** An impersonator on an unrelated
-  handle is invisible to enumeration, and that is a common shape. Feed known
-  handles in through `extra_candidates` to cover it.
+- **The most common fake today is out of reach.** The shape that works on X in
+  2026 is an exact copy of the display name, a paid blue tick, and an unrelated
+  handle like `@user48291011`, found by people searching the name. XGlass finds
+  accounts by permuting handles, and no permutation generates that. Feed known
+  handles in through `extra_candidates` to cover it. This is the single largest
+  recall gap, larger than the cropping one.
 - **The margin is 6 bits of 256.** Real separation, but not much of it, and a
   larger sample would probably narrow it further.
 - **The scoring weights are hand-tuned**, fitted to a small number of real scans

@@ -18,6 +18,22 @@ First public version.
 - `tests/calibrate.py`, a harness for re-measuring the threshold against any
   avatar population.
 
+### Added after a platform review
+- Paid verification is scored as a cost an impersonator paid, not as trust. The
+  interface says "paid blue tick" rather than "verified".
+- Handle-rename detection through the v2 profile endpoint. An account created in
+  2014 and renamed last month is a new identity, and an old join date was
+  previously read as innocence.
+- Signals for painted verification ticks, bio lures, and the picture-and-name
+  combination, which is the commonest real shape and previously scored below the
+  suspicious threshold.
+- Link-in-bio and payment hosts count as off-platform funnels.
+- Display names are folded for strokes, ligatures, fullwidth forms and invisible
+  formatting characters. A stylised name previously yielded no identity words at
+  all, so discovery generated nothing and name scoring never fired.
+- Declared fan and tribute accounts are recognised, and the mitigation reads the
+  display name only, because any mitigation is an evasion route.
+
 ### Known limitations
 - Off-centre crops defeat matching. Corner-anchored reference fingerprints were
   implemented and measured: they cover a crop at exactly the level
@@ -25,8 +41,10 @@ First public version.
 - The margin between real copies and unrelated pictures is 6 bits of 256.
 - Scoring weights are hand-tuned against a small number of real scans, not
   learned from labelled data.
-- Discovery cannot reach an impersonator using an unrelated handle, which is a
-  common shape. `extra_candidates` is the escape hatch.
+- Discovery cannot reach an impersonator using an unrelated handle. That shape,
+  exact display name plus paid tick plus a random handle, is the dominant one on
+  X today and is the largest recall gap. `extra_candidates` is the escape hatch;
+  display-name search is the real fix.
 - No authentication, CSRF protection or per-IP rate limiting. Localhost only.
 
 ### Corrections made during development

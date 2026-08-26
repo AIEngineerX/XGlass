@@ -59,15 +59,21 @@ def _ok(handle: str) -> bool:
 
 
 def brand_terms(handle: str, display_name: str = "") -> List[str]:
-    """Identity words worth squatting: the handle itself plus name fragments."""
+    """Identity words worth squatting: the handle itself plus name fragments.
+
+    The display name is folded first. Stylised names are the norm on X, and an
+    unfolded "Ghøst" or "Café" yields nothing to enumerate around.
+    """
+    from .scoring import words as fold_words
+
     terms: List[str] = [handle.lower()]
-    for word in _word.findall((display_name or "").lower()):
-        if len(word) >= 4 and word not in terms:
+    for word in fold_words(display_name):
+        # Handles are ASCII only, so a non-Latin name gives nothing to squat.
+        if word.isascii() and word not in terms:
             terms.append(word)
-    # A two-word display name is often squatted as one token: "Silver Fox" -> silverfox
-    words = [w for w in _word.findall((display_name or "").lower()) if len(w) >= 3]
-    if len(words) >= 2:
-        joined = "".join(words[:2])
+    parts = [w for w in fold_words(display_name, minimum=3) if w.isascii()]
+    if len(parts) >= 2:
+        joined = "".join(parts[:2])
         if len(joined) <= MAX_HANDLE_LEN and joined not in terms:
             terms.append(joined)
     return terms

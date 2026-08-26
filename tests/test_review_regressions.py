@@ -184,6 +184,63 @@ def test_region_and_product_tails_are_generated():
     assert "realuser0us" in out or "realuser07us" in out
 
 
+# --- degenerate inputs found by the adversarial sweep -----------------------
+
+def test_a_one_pixel_picture_does_not_crash_the_reference_set():
+    """Cropping a 1x1 image produces a zero-size box, which Pillow rejects.
+    X serves tiny avatars and an upload can be any size."""
+    from PIL import Image
+    tiny = Image.new("RGB", (1, 1), (30, 60, 90))
+    assert len(hashing.reference_set(tiny)) == 14
+    assert hashing.phash(tiny) >= 0
+
+
+@pytest.mark.parametrize("size", [(1, 1), (4, 4), (16, 9), (63, 200)])
+def test_small_and_odd_shaped_pictures_hash(size):
+    from PIL import Image
+    img = Image.new("RGB", size, (200, 30, 30))
+    assert len(hashing.reference_set(img)) == 14
+
+
+def test_an_oversized_picture_says_which_limit_it_hit():
+    """"could not be read as an image" sends someone hunting a corrupt file."""
+    from PIL import Image
+    import io
+    buf = io.BytesIO()
+    Image.new("RGB", (9000, 9000), (5, 5, 5)).save(buf, "PNG")
+    with pytest.raises(sources.SourceError, match="megapixel"):
+        sources.decode_image(buf.getvalue())
+
+
+# --- stylised display names, which are the norm on X ------------------------
+
+@pytest.mark.parametrize("name,expected", [
+    ("Ghøst", "ghost"),          # stroke letters do not decompose under NFKD
+    ("Café", "cafe"),
+    ("Ømega", "omega"),
+    ("Straße", "strasse"),       # ligature expands to two characters
+    ("Ｆｕｌｌｗｉｄｔｈ", "fullwidth"),  # fullwidth forms
+    ("🔥Fire🔥", "fire"),
+])
+def test_stylised_names_still_yield_identity_words(name, expected):
+    """Without folding, a stylised name yields nothing, so discovery generates
+    no name-based candidates and name scoring never fires."""
+    assert expected in scoring.words(name)
+
+
+def test_a_stylised_reference_name_still_scores_a_plain_impersonator():
+    real = profile("targetacct", name="Ghøst")
+    fake = profile("targetacct2", name="Ghost", followers=10)
+    assert "name_claims" in {s.code for s in scoring.score(fake, real, 0, 70)}
+
+
+def test_non_latin_names_are_kept_but_not_used_as_handles():
+    """Handles are ASCII, so a CJK name gives nothing to enumerate around, but
+    it must still be usable for matching and clustering."""
+    assert "日本語" in scoring.words("日本語")
+    assert all(c.isascii() for c in "".join(discovery.brand_terms("acct", "日本語")))
+
+
 # --- the reference set stays deliberately small -----------------------------
 
 def test_the_reference_set_did_not_quietly_grow():
@@ -191,3 +248,66 @@ def test_the_reference_set_did_not_quietly_grow():
     Two extensions were measured and rejected — see hashing.py."""
     from .conftest import synthetic_photo
     assert len(hashing.reference_set(synthetic_photo(1))) == 14
+
+
+# --- X platform findings from a second external review ----------------------
+
+def test_the_common_modern_fake_does_not_sit_in_the_lowest_tier():
+    """Copied picture + copied display name + unrelated handle + own bio is the
+    shape that actually reaches people. It was scoring 35 against a 45
+    threshold: filed under "uses the picture"."""
+    fake = profile("user48291011", name="Silver Fox", bio="DM for collab",
+                   followers=8_000, bio_urls=("linktr.ee/fox",))
+    v = scoring.Verdict(profile=fake, distance=0, match_note="", match_confidence=1.0,
+                        signals=scoring.score(fake, REFERENCE, 0, 70))
+    assert v.tier in ("LIKELY", "IMPERSONATION"), v.score
+
+
+def test_link_in_bio_and_payment_hosts_count_as_funnels():
+    for host in ("linktr.ee/x", "beacons.ai/x", "cash.app/$x", "stan.store/x"):
+        assert "funnel" in codes(profile("a", name="x", link=host)), host
+
+
+def test_a_painted_tick_in_the_display_name_is_flagged():
+    """X renders no badge for a ✓ typed into a name. Painting one next to a
+    stolen face is not innocent."""
+    assert "fake_check" in codes(profile("acct", name="Silver Fox ✓"))
+    assert "fake_check" not in codes(profile("acct", name="Silver Fox"))
+
+
+def test_a_paid_blue_tick_raises_suspicion_rather_than_lowering_it():
+    """X's `verified` is true for any subscriber. It is a cost an impersonator
+    paid, not evidence of authenticity."""
+    blue = profile("user1", name="Silver Fox", followers=900)
+    blue.verified, blue.verified_type = True, "individual"
+    assert "paid_check" in {s.code for s in scoring.score(blue, REFERENCE, 0, 70)}
+
+    gov = profile("user2", name="Silver Fox", followers=900)
+    gov.verified, gov.verified_type = True, "government"
+    assert "paid_check" not in {s.code for s in scoring.score(gov, REFERENCE, 0, 70)}
+
+
+def test_bio_lures_are_flagged():
+    assert "lure" in codes(profile("acct", name="x", bio="claim your airdrop"))
+    assert "lure" not in codes(profile("acct", name="x", bio="i post about birds"))
+
+
+def test_an_old_account_renamed_last_month_is_not_treated_as_established():
+    """created_at is the id's birthday and does not move when a handle is sold.
+    A 2014 account renamed last week is a new identity."""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    bought = profile("silverfoxreal", name="Silver Fox", followers=6_000, days=4000)
+    bought.renamed_at = now - timedelta(days=30)
+    codes_ = {s.code for s in scoring.score(bought, REFERENCE, 0, 70)}
+    assert "renamed_recently" in codes_
+
+
+def test_spacing_does_not_split_a_cluster():
+    assert scoring.cluster_key("Silver Fox") == scoring.cluster_key("SilverFox")
+
+
+def test_invisible_characters_are_stripped_before_matching():
+    """A zero-width space defeats string equality while looking identical."""
+    assert scoring.fold("Sil​ver") == "silver"
+    assert scoring.fold("‮Silver") == "silver"
