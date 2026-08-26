@@ -16,12 +16,11 @@ from pathlib import Path
 from typing import Dict, Optional
 
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile, File
-from fastapi.responses import Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, hashing, scoring
+from . import __version__, scoring
 from .scan import DEFAULT_LIMIT, ScanResult, scan
 from .sources import MAX_IMAGE_BYTES, SourceError, decode_image, require_handle
 

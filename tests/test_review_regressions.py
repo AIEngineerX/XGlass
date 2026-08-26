@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from xglass import discovery, hashing, scoring, sources
-from xglass.sources import SourceError, UnsafeURL, Profile
+from xglass.sources import UnsafeURL, Profile
 
 
 def profile(handle, name="", bio="", link="", followers=1000, days=900, bio_urls=()):

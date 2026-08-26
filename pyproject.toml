@@ -10,12 +10,23 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 keywords = ["impersonation", "perceptual-hash", "twitter", "x", "brand-protection", "osint"]
+authors = [{ name = "XGlass contributors" }]
 classifiers = [
   "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Environment :: Web Environment",
   "Intended Audience :: End Users/Desktop",
+  "Intended Audience :: Information Technology",
   "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Security",
+  "Topic :: Internet",
+  "Topic :: Multimedia :: Graphics",
 ]
 dependencies = ["Pillow>=10.0", "numpy>=1.26", "requests>=2.31"]
 
@@ -28,8 +39,10 @@ xglass = "xglass.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/AIEngineerX/XGlass"
+Repository = "https://github.com/AIEngineerX/XGlass"
 Documentation = "https://github.com/AIEngineerX/XGlass/blob/main/docs/METHODOLOGY.md"
 Issues = "https://github.com/AIEngineerX/XGlass/issues"
+Changelog = "https://github.com/AIEngineerX/XGlass/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 include = ["xglass*"]

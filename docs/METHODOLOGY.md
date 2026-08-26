@@ -97,9 +97,11 @@ because only the scale changes; off-centre crops reframe different content, so
 they do not. The coverage is a set of narrow islands, and a real crop will
 rarely land on one.
 
-**Black letterbox padding.** Padded copies were caught at distance 4, a clear
-win. But a black border dominates the DCT, and an unrelated dark image came
-within 76 bits of a threshold of 78. Two bits is not a margin.
+**Black letterbox padding.** Adding black-padded variants improved detection of
+letterboxed copies from 44 to 10. It was dropped anyway: at the current
+threshold of 70 those copies are *already* caught at 44, so the four extra
+fingerprints buy nothing. (Under the old threshold of 78 they were also
+actively harmful, pulling an unrelated dark image to within two bits.)
 
 Both remain open gaps, listed under "what this cannot catch". Closing them
 properly needs a translation-tolerant descriptor rather than more fingerprints.
@@ -125,8 +127,9 @@ the full reference set (`python -m tests.calibrate`):
 | Photographic | 1,190 | **78** | 98 | 112 |
 | Flat artwork | 1,190 | **80** | 100 | 112 |
 
-The closest genuinely unrelated pair sits at **78**. At the old threshold of 78
-the margin was therefore **zero**, not 26 bits.
+The closest genuinely unrelated pair *within a class* sits at **78**; across the
+whole pool it is **76**. At the old threshold of 78 the margin was therefore
+**negative**, not 26 bits.
 
 One pair came back at 16 — two accounts of the same organisation sharing a
 logo. That is a true positive, and it is worth stating because it is exactly
@@ -134,13 +137,14 @@ the trap this harness exists to avoid: a "false positive rate" computed without
 checking whether the close pairs are genuinely unrelated is meaningless.
 
 **70** keeps the furthest confirmed real copy (a re-crop at distance 70) while
-leaving 8 bits between it and the nearest unrelated picture. That is a real but
-narrow margin, and it is the honest figure.
+leaving **6 bits** between it and the nearest unrelated picture at 76. That is
+real separation but not much of it, and it is the honest figure. 70 is also
+forced rather than chosen: anything lower drops a known real copy, anything
+higher eats into the margin.
 
 ### What this implies
 
-The true separation is roughly **70 versus 78** — an 8-bit window in a 256-bit
-space. A larger avatar sample would likely find unrelated pairs closer than 78
+The true separation is **70 versus 76** — a 6-bit window in a 256-bit space. A larger avatar sample would likely find unrelated pairs closer than 78
 and squeeze it further. Anyone deploying this at scale should re-run the
 calibration harness against their own population rather than trusting this
 number.

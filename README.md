@@ -4,6 +4,8 @@
 
 **X-ray for X.** Find the accounts wearing someone else's face.
 
+`alpha` · `MIT` · `python 3.10+` · `no API key`
+
 *Give it an X account. It searches the lookalike handles around that name,
 compares every profile picture it finds, and shows you which accounts are
 copying the identity — and which are just fans.*
@@ -84,17 +86,16 @@ none.
 - **The scoring weights are hand-tuned**, not learned from labelled data, and
   have been validated against a small number of real scans. Treat the ranking
   as a guide, not a verdict.
-- **The match threshold is calibrated for photographic profile pictures.**
-  Cartoon, logo and NFT-collection avatars are visually much closer to each
-  other and need recalibration. See [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 - **Off-centre cropping defeats it.** A copy cropped toward one corner reframes
   the picture enough that the fingerprint no longer matches. Fingerprinting the
   reference at corner-anchored windows was tried and measured: it covers a crop
-  at exactly the level fingerprinted and misses one two points away. This is
-  the most effective evasion, and it is open.
-- **Letterboxed copies on a black background** are missed, for a related
-  reason — covering them pulled unrelated dark images to within two bits of the
-  threshold.
+  at exactly the level fingerprinted and misses one two points away. This is the
+  most effective evasion against XGlass, and it is open.
+- **The margin is 6 bits.** Across 70 real avatars the closest unrelated pair
+  sits at 76, against a threshold of 70. That is real separation but not much of
+  it, and a larger sample would likely narrow it. Members of a single generated
+  NFT collection are far more alike than anything in that sample and remain
+  unmeasured — treat a scan of one as unreliable.
 - **Using someone's picture is not proof of anything.** XGlass shows you the
   evidence. Judging it is your job.
 
@@ -107,17 +108,19 @@ From real scans against live accounts:
 | Picture matches found in one scan | 14 |
 | Confirmed correct by visual inspection | 14 / 14 |
 | False positives in that scan | 0 |
-| Closest unrelated pair, 68 real avatars | 78/256 |
+| Closest unrelated pair, 70 real avatars | 76/256 |
 | Threshold | 70/256 |
 | Throughput | ~8 accounts/second |
 | Cost | none — no API key required |
 
-**The margin is narrow and the earlier claim was wrong.** A previous version of
-this README cited a 26-bit gap, taken from a single scan's candidate pool — not
-a representative sample. Measured across 68 unrelated public avatars, the
-closest unrelated pair sits at 78, so the real separation is roughly 70 versus
-78: an 8-bit window. Re-run `python -m tests.calibrate` against your own
-population before trusting it.
+**The margin is narrow and an earlier claim here was wrong.** A previous version
+of this README cited a 26-bit gap, taken from a single scan's candidate pool —
+not a representative sample. Measured across 70 unrelated public avatars, the
+closest unrelated pair sits at **76**, so the real separation is 70 versus 76: a
+**6-bit window** in a 256-bit space. Flat artwork is not worse than photographs
+here (80 vs 78 within class), which also corrected an assumption. Re-run
+`python -m tests.calibrate` against your own population before trusting any of
+it.
 
 **The finding that redirected the whole design:** an early version searched the
 target's replies and mentions, on the theory that an impersonator has to appear
