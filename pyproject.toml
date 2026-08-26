@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xglass"
+version = "0.1.0"
+description = "Find X accounts using someone else's profile picture, and tell impersonators from fans."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+keywords = ["impersonation", "perceptual-hash", "twitter", "x", "brand-protection", "osint"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = ["Pillow>=10.0", "numpy>=1.26", "requests>=2.31"]
+
+[project.optional-dependencies]
+web = ["fastapi>=0.110", "uvicorn>=0.27", "jinja2>=3.1", "python-multipart>=0.0.9"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+xglass = "xglass.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/AIEngineerX/XGlass"
+Documentation = "https://github.com/AIEngineerX/XGlass/blob/main/docs/METHODOLOGY.md"
+Issues = "https://github.com/AIEngineerX/XGlass/issues"
+
+[tool.setuptools.packages.find]
+include = ["xglass*"]
+
+[tool.setuptools.package-data]
+xglass = ["templates/*.html", "static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

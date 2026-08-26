@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}XGlass — scanning @{{ handle }}{% endblock %}
+{% block wrapclass %}narrow{% endblock %}
+
+{% block body %}
+<section class="pane empty" data-glass>
+  <div class="mark">XGlass · X-ray for X</div>
+  <h2 style="margin-top:16px">Still scanning @{{ handle }}</h2>
+  <p>This page will load the results as soon as they're ready.</p>
+  <div class="prog" style="margin-top:26px">
+    <div class="bar"><i id="bar" style="width:8%"></i></div>
+    <div class="say" id="say">Checking accounts…</div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  setInterval(function () {
+    fetch('/api/scan/{{ job }}').then(function (r) { return r.json(); }).then(function (s) {
+      if (s.state === 'done') return location.reload();
+      if (s.state === 'error') {
+        document.getElementById('say').textContent = s.error || 'The scan failed.';
+        return;
+      }
+      if (s.total) {
+        document.getElementById('bar').style.width = Math.round(s.done / s.total * 100) + '%';
+        document.getElementById('say').textContent = 'Checked ' + s.done + ' of ' + s.total + ' accounts';
+      }
+    });
+  }, 900);
+</script>
+{% endblock %}

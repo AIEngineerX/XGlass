@@ -1,0 +1,233 @@
+# Methodology
+
+How XGlass decides that two pictures are the same, and that an account is
+impersonating another. Every number here came from measurement against live
+accounts; where something is a judgement call rather than a measurement, it
+says so.
+
+---
+
+## 1. Fingerprinting a picture
+
+Each image is reduced to a **256-bit DCT perceptual hash**:
+
+1. Convert to greyscale and resize to 64×64.
+2. Apply a 2-D discrete cosine transform.
+3. Keep the top-left 16×16 block — the lowest spatial frequencies, which encode
+   coarse light and dark structure rather than detail.
+4. Compare each coefficient to the median of the block and emit one bit.
+
+The DC term is excluded from the median. Without that, a flat image degenerates
+into a hash of all ones and collides with every other flat image.
+
+Similarity is Hamming distance: the number of differing bits, 0 to 256.
+
+### Why not a file hash
+
+A file hash answers "are these the same bytes", which is not the question.
+In one real scan an impersonator's copy was **six bytes** different from the
+original — re-encoded once on upload. MD5 and SHA miss it completely.
+Perceptual distance: **0**.
+
+### Why 256 bits and not 64
+
+Both discriminate equally well — the relative gap between matches and
+non-matches held at roughly 23% of the bit width at 64, 144 and 256 bits. The
+difference is collision probability at scale. At 64 bits with a proportionate
+threshold, random collision probability is around 4×10⁻⁷; at 256 bits it is
+around 10⁻¹⁰. Same accuracy, three orders of magnitude fewer false alarms
+across a large sweep, for negligible extra cost.
+
+---
+
+## 2. The crop-augmented reference
+
+Perceptual hashing survives re-encoding, rescaling, brightness and saturation
+shifts, and small rotations. It does **not** survive cropping, because cropping
+changes the framing the hash describes.
+
+Measured against a single reference hash (64-bit, for readability):
+
+| Transform | Distance |
+|---|---|
+| Re-saved at quality 95 | 0 |
+| Recompressed at quality 40 | 0 |
+| Downscaled to 96px and back | 0 |
+| Brightness +20% | 0 |
+| Saturation −50% | 0 |
+| Rotated 3° | 6 |
+| Cropped 5% | 12 |
+| White border added | 16 |
+| **Cropped 12%** | **24** |
+| Mirrored | 32 |
+| *Nearest unrelated avatar* | *28* |
+
+A 12% crop at 24 sits **inside** the noise floor — closer than a genuinely
+different picture at 28. Unusable.
+
+The fix is to move the work to reference-build time. The reference is
+fingerprinted **fourteen times**: at crop levels 0/5/10/16/22%, each mirrored,
+plus two padded zoom-outs, each mirrored. A candidate is compared against all
+fourteen and scored on the closest.
+
+The same transform set, against the augmented reference:
+
+| | Single hash | Augmented set |
+|---|---|---|
+| Worst clone distance | 24 | **6** |
+| Nearest unrelated | 28 | **20** |
+| Usable gap | 4 | **14** |
+
+Crop resistance is bought once, cheaply, instead of being demanded of a single
+hash at match time. This is the change that makes the whole approach work, and
+it is protected by a regression test for that reason — it looks like redundant
+computation to anyone reading it later.
+
+---
+
+## 3. The match threshold
+
+**78 of 256 bits**, roughly 30%.
+
+In live scanning, confirmed copies landed at distances 0 to 70, and the nearest
+non-match sat at **104**. The threshold sits in a 26-bit no-man's-land with
+nothing in it. That empty gap, not the specific value, is the reason this works
+— the threshold was not tuned until it fit.
+
+### The important caveat
+
+**This threshold is calibrated for photographic profile pictures.** A
+photograph has rich tonal structure, so the DCT has real signal to work with
+and unrelated photographs land far apart.
+
+Flat artwork behaves differently. Cartoon avatars, logos and generated
+NFT-collection pictures share palettes, layouts and silhouettes by design, so
+members of the same collection sit much closer together and the gap narrows or
+disappears. **XGlass has not been calibrated for those**, and a scan of a
+cartoon avatar may produce false matches. Recalibrating means measuring the
+distance distribution among unrelated avatars of that kind and moving the
+threshold below it.
+
+---
+
+## 4. Scoring
+
+A picture match is the entry condition, not the verdict. Candidates are scored
+on two independent axes.
+
+### Identity template — what they copied
+
+| Signal | Weight |
+|---|---|
+| Uses the picture | 20 |
+| Display name is the real account's handle | 50 |
+| Display name claims the identity | 15 |
+| Bio copied word-for-word | 40 |
+| Bio closely copied | 18 |
+| Handle is a lookalike of the real one | 35 |
+| Links to the real account's website | 25 |
+
+### Divergence — what they added
+
+| Signal | Weight |
+|---|---|
+| Links to a lookalike domain | 35 |
+| Funnels to a chat app | 20 |
+| Poses as an official or support account | 30 |
+| Account created recently | 15 |
+| Few followers but claims the identity | 10 |
+| Member of a cluster | 20 |
+
+Divergence matters as much as overlap. An earlier version only measured
+similarity to the real account, which scored an account linking to a
+brandjacked lookalike domain as *more innocent* than one copying the real link.
+A fraud detector that only looks for similarity misses the fakes whose tell is
+what they add.
+
+### Tiers, not an average
+
+| Tier | Score |
+|---|---|
+| Impersonation | ≥ 110 |
+| Likely impersonation | ≥ 70 |
+| Suspicious | ≥ 45 |
+| Uses the picture | below 45 |
+
+An early version averaged the picture match into a single composite score and
+ranked a **confirmed impersonator below harmless name-lookalikes**. Averaging
+dilutes a strong signal with weak ones. Tiers cannot.
+
+### Confidence and reach are separate
+
+An account may be the most certain fake and the least urgent one. In one scan
+the highest-confidence match had 51 followers, while the account doing real
+damage had 11,000 and scored lower. Collapsing certainty and impact into one
+number hid both, so XGlass ranks by `score × log₁₀(followers)` while displaying
+the tier, and never shows a blended number.
+
+**These weights are hand-tuned.** They were set by inspecting real scans and
+adjusting until the ranking matched human judgement. That is fitting, not
+learning, and it has not been validated across many different accounts. They
+are a defensible ranking, not a calibrated probability.
+
+---
+
+## 5. Clusters
+
+Scored individually, a coordinated network of accounts sharing one display name
+and one stolen picture reads as a set of unrelated fan accounts — each scoring
+low, none remarkable.
+
+In one scan, five accounts shared a display name and the reference picture, with
+a combined reach in the hundreds of thousands and three of them funnelling to
+chat apps or a lookalike domain. Every one scored as harmless alone.
+
+So XGlass groups candidates by a normalised display name and flags any group of
+three or more. Normalisation strips emoji and leading articles, because "The
+Silver Fox" and "Silver Fox" are one squat, not two. Word boundaries matter in
+that stripping — without them, removing the article "a" turns "black" into
+"bl ck" and the group splits anyway. That bug was real.
+
+---
+
+## 6. Discovery
+
+The original design assumed impersonators must appear near their target — in
+replies, mentions and quote-tweets — so the target's own audience was the
+correct search space.
+
+**Measurement destroyed that assumption.** Of 14 confirmed matches in one scan,
+**12 never appeared in a seven-day sweep of replies and mentions**, including
+every single high-reach account among them.
+
+Impersonators do not reply to the victim. They squat the victim's *name-space*
+and reach the audience through search, follows and DMs. Proximity to a timeline
+is not proximity to an audience.
+
+Discovery is therefore enumeration, ordered so a truncated scan still finds the
+worst offenders first:
+
+1. Handles supplied by the caller — observed, not guessed
+2. Bare identity words from the display name
+3. Single homoglyph substitutions (`0`↔`o`, `1`↔`l`↔`i`, `5`↔`s`, …)
+4. Separator insertions at each interior position
+5. Stems with affixes
+6. Homoglyph substitutions *combined with* separator insertion
+7. Identity words with affixes
+8. Numbered variants of each stem
+9. Two-character homoglyph substitutions
+
+Two details that came directly from real misses:
+
+**Stems matter.** Real impersonator handles were built on the reference handle
+with its *last character dropped*, not on the whole handle. Enumerating only
+the full handle missed them.
+
+**Case does not matter.** X handles are case-insensitive, so generating both
+`...O_7` and `...o_7` doubles the search space for spellings that resolve to
+the same account. Everything is generated lowercase.
+
+Against a set of known real impersonators, this enumeration reached **5 of 6
+within 357 candidates**. The sixth used a random suffix with no relationship to
+the original handle, and is not reachable by any enumeration — which is why
+`extra_candidates` exists, for feeding in handles found some other way.

@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% set r = r %}
+{% set KEY = ['name_is_handle','bio_verbatim','homoglyph','brandjack','support_pose','cluster'] %}
+{% block title %}XGlass — @{{ r.reference.handle }}{% endblock %}
+
+{% block body %}
+<header class="pane top" data-glass>
+  <div class="lens xl" style="--deg:360deg">
+    <img src="{{ r.reference.avatar_url }}" alt="Profile picture of @{{ r.reference.handle }}">
+  </div>
+  <div>
+    <div class="mark">XGlass · X-ray for X</div>
+    <h1 style="margin:12px 0 10px">
+      {% if r.matches %}<b>{{ r.matches|length }} account{{ '' if r.matches|length == 1 else 's' }}</b>
+        {{ 'is' if r.matches|length == 1 else 'are' }} using this picture
+      {% else %}<b>No copies</b> found{% endif %}
+    </h1>
+    <p class="sub">
+      Compared against <a href="{{ r.reference.profile_url }}" target="_blank" rel="noopener">@{{ r.reference.handle }}</a>
+      — {{ r.reference.name }}, {{ "{:,}".format(r.reference.followers) }} followers.
+      {% if r.reference_source == 'upload' %}Searching for a picture you supplied.{% endif %}
+      Checked {{ "{:,}".format(r.existing) }} real accounts out of {{ "{:,}".format(r.checked) }} name variations,
+      in {{ r.duration|round|int }} seconds.
+    </p>
+  </div>
+</header>
+
+{% if r.matches %}
+<div class="stats">
+  <div class="pane stat" data-glass><b>{{ r.matches|length }}</b><span>using the picture</span></div>
+  <div class="pane stat" data-glass><b>{{ "{:,}".format(r.existing) }}</b><span>accounts checked</span></div>
+  <div class="pane stat" data-glass><b>{{ "{:,}".format(r.total_reach) }}</b><span>people they reach</span></div>
+  {% set counts = r.by_tier() %}
+  <div class="pane stat" data-glass><b>{{ counts['IMPERSONATION'] }}</b><span>impersonation</span></div>
+  <div class="pane stat" data-glass><b>{{ counts['LIKELY'] }}</b><span>likely fake</span></div>
+</div>
+
+{% for c in r.clusters %}
+<section class="pane net" data-glass>
+  <h2>{{ c.members|length }} accounts calling themselves “{{ c.name }}”</h2>
+  <p>These share a display name <em>and</em> this profile picture, reaching
+     {{ "{:,}".format(c.reach) }} people between them. Looked at one at a time each
+     seems harmless — the pattern only shows up when you compare them to each other.</p>
+  <table>
+    <thead><tr><th>account</th><th class="num">followers</th><th>links to</th></tr></thead>
+    <tbody>
+      {% for m in c.members %}
+      <tr>
+        <td data-label="account"><a href="{{ m.profile.profile_url }}" target="_blank" rel="noopener">@{{ m.profile.handle }}</a></td>
+        <td class="num" data-label="followers">{{ "{:,}".format(m.reach) }}</td>
+        <td data-label="links to">{{ m.profile.link or "nothing" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+
+<div class="filters">
+  <button class="on" data-f="ALL">Everything ({{ r.matches|length }})</button>
+  {% set counts = r.by_tier() %}
+  {% for t in tier_order %}{% if counts[t] %}
+  <button data-f="{{ t }}">{{ tier_label[t] }} ({{ counts[t] }})</button>
+  {% endif %}{% endfor %}
+</div>
+
+{% for v in r.matches %}
+<article class="pane card" data-tier="{{ v.tier }}" style="animation-delay:{{ [loop.index0 * 45, 500]|min }}ms">
+  <div class="lens sm" style="--deg:{{ (v.match_confidence * 360)|round(1) }}deg">
+    <img loading="lazy" src="{{ v.profile.avatar_url }}" alt="Profile picture of @{{ v.profile.handle }}">
+  </div>
+  <div style="flex:1;min-width:0">
+    <div class="who">
+      <a class="handle" href="{{ v.profile.profile_url }}" target="_blank" rel="noopener">@{{ v.profile.handle }}</a>
+      <span class="badge t-{{ v.tier }}">{{ v.tier_label }}</span>
+    </div>
+    <div class="dn">{{ v.profile.name }}{% if v.profile.verified %} · verified{% endif %}</div>
+    <dl class="facts">
+      <div><dt>the picture</dt><dd>{{ v.match_note }}</dd></div>
+      <div><dt>followers</dt><dd>{{ "{:,}".format(v.reach) }}</dd></div>
+      {% if v.profile.joined %}<div><dt>created</dt><dd>{{ v.profile.joined.strftime('%b %Y') }}</dd></div>{% endif %}
+      {% if v.profile.link %}<div><dt>links to</dt><dd class="warn">{{ v.profile.link }}</dd></div>{% endif %}
+    </dl>
+    {% if v.profile.bio %}<div class="bio">{{ v.profile.bio }}</div>{% endif %}
+    <ul class="why">
+      {% for s in v.signals %}<li{% if s.code in KEY %} class="key"{% endif %}>{{ s.text }}</li>{% endfor %}
+    </ul>
+  </div>
+</article>
+{% endfor %}
+
+{% else %}
+<section class="pane empty" data-glass>
+  <h2>Nothing is copying this picture</h2>
+  <p>XGlass checked {{ "{:,}".format(r.existing) }} real accounts across the name variations
+     around @{{ r.reference.handle }} and found none using this profile picture.
+     Impersonators appear and vanish quickly, so it's worth running again later.</p>
+</section>
+{% endif %}
+
+<footer class="pane" data-glass>
+  <div class="tierkey">
+    {% for t in tier_order %}
+    <span><b class="t-{{ t }}">{{ tier_label[t] }}</b> — {{ tier_meaning[t] }}</span>
+    {% endfor %}
+  </div>
+  <p><b>Judge for yourself.</b> Every account above lists exactly what it copied.
+     Copying a picture alone means little; copying a picture, a bio and a handle
+     at once means a great deal. Accounts marked
+     <em>{{ tier_label['USES_PICTURE'] }}</em> have not been reviewed by anyone and
+     are not accusations.</p>
+  <p><b>Limits worth knowing.</b> XGlass matches one picture, so it cannot find a
+     different photograph of the same person. It searches the name-space around a
+     handle rather than all of X, so an impersonator using an unrelated name will
+     be missed. Pictures load live from X — a broken one means that account changed
+     it or is gone.
+     <a href="/api/scan/{{ job }}/json">Download this scan as JSON</a> ·
+     <a href="/">Run another scan</a></p>
+</footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var btns = [].slice.call(document.querySelectorAll('.filters button'));
+  btns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      btns.forEach(function (x) { x.classList.toggle('on', x === b); });
+      var f = b.dataset.f;
+      document.querySelectorAll('.card').forEach(function (c) {
+        c.style.display = (f === 'ALL' || c.dataset.tier === f) ? 'flex' : 'none';
+      });
+    });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}XGlass — find accounts using a profile picture{% endblock %}
+{% block wrapclass %}narrow{% endblock %}
+
+{% block body %}
+<section class="pane hero" data-glass>
+  <div class="mark">XGlass · X-ray for X</div>
+  <h1>Who else is <b>wearing this face?</b></h1>
+  <p class="sub">Give XGlass an account. It searches the lookalike handles around
+     that name, compares every profile picture it finds, and shows you which
+     accounts are copying the identity.</p>
+</section>
+
+<form class="pane scan" data-glass id="scanForm" autocomplete="off">
+  <div class="field">
+    <label for="handle">Account to protect</label>
+    <div class="hint">The real account. XGlass uses its picture and searches the handles around its name.</div>
+    <div class="at">
+      <span>@</span>
+      <input type="text" id="handle" name="handle" placeholder="realuser07"
+             maxlength="15" pattern="[A-Za-z0-9_]{1,15}" required
+             spellcheck="false" autocapitalize="none">
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="picture">Different picture <span style="color:var(--faint);font-weight:400">— optional</span></label>
+    <div class="hint">Only if you want to search for a picture the account isn't using now, like an older one.</div>
+    <label class="drop" id="drop" for="picture">
+      <img class="thumb" id="thumb" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">
+      <span class="txt"><b id="dropTitle">Drop a picture here</b>or click to choose a file</span>
+      <input type="file" id="picture" name="picture" accept="image/png,image/jpeg,image/webp,image/gif">
+    </label>
+  </div>
+
+  <button class="go" type="submit" id="go">Scan for copies</button>
+  <div class="err" id="err" role="alert"></div>
+
+  <div class="prog" id="prog" hidden>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="say" id="say">Starting…</div>
+  </div>
+</form>
+
+<footer class="pane" data-glass>
+  <p><b>What this does.</b> XGlass compares pictures, not faces. It finds copies of
+     one specific image — including copies that were re-cropped, recoloured, mirrored
+     or re-saved. It will not find a different photograph of the same person.</p>
+  <p><b>Using someone's picture is not proof of fraud.</b> Fan and community accounts
+     do it constantly. XGlass tells you what each account copied so you can judge,
+     and it never files a report for you.</p>
+</footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var form = document.getElementById('scanForm');
+  var go = document.getElementById('go');
+  var err = document.getElementById('err');
+  var prog = document.getElementById('prog');
+  var bar = document.getElementById('bar');
+  var say = document.getElementById('say');
+  var drop = document.getElementById('drop');
+  var picture = document.getElementById('picture');
+  var thumb = document.getElementById('thumb');
+  var dropTitle = document.getElementById('dropTitle');
+  var polling = null;
+
+  function showFile(file) {
+    if (!file) return;
+    dropTitle.textContent = file.name;
+    thumb.src = URL.createObjectURL(file);
+  }
+  picture.addEventListener('change', function () { showFile(picture.files[0]); });
+  ['dragenter', 'dragover'].forEach(function (e) {
+    drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (e) {
+    drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (ev) {
+    var file = ev.dataTransfer && ev.dataTransfer.files[0];
+    if (file) { picture.files = ev.dataTransfer.files; showFile(file); }
+  });
+
+  function fail(message) {
+    err.textContent = message;
+    go.disabled = false;
+    go.textContent = 'Scan for copies';
+    prog.hidden = true;
+    if (polling) { clearInterval(polling); polling = null; }
+  }
+
+  function watch(job) {
+    polling = setInterval(function () {
+      fetch('/api/scan/' + job).then(function (r) {
+        if (!r.ok) throw new Error('That scan expired.');
+        return r.json();
+      }).then(function (s) {
+        if (s.state === 'error') return fail(s.error || 'The scan failed.');
+        if (s.state === 'done') {
+          clearInterval(polling); polling = null;
+          bar.style.width = '100%';
+          say.textContent = 'Done — ' + s.matches + ' match' + (s.matches === 1 ? '' : 'es') + '. Opening results…';
+          location.href = s.url;
+          return;
+        }
+        if (s.total) {
+          bar.style.width = Math.round(s.done / s.total * 100) + '%';
+          say.textContent = 'Checked ' + s.done + ' of ' + s.total + ' accounts';
+        }
+      }).catch(function (e) { fail(e.message); });
+    }, 700);
+  }
+
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    err.textContent = '';
+    var handle = document.getElementById('handle').value.trim().replace(/^@/, '');
+    if (!/^[A-Za-z0-9_]{1,15}$/.test(handle)) {
+      return fail('Handles are 1–15 characters: letters, numbers and underscores.');
+    }
+    go.disabled = true;
+    go.textContent = 'Scanning…';
+    prog.hidden = false;
+    bar.style.width = '2%';
+    say.textContent = 'Looking up @' + handle + '…';
+
+    var data = new FormData();
+    data.append('handle', handle);
+    if (picture.files[0]) data.append('picture', picture.files[0]);
+
+    fetch('/api/scan', { method: 'POST', body: data })
+      .then(function (r) {
+        return r.json().then(function (b) {
+          if (!r.ok) throw new Error(b.detail || 'Could not start the scan.');
+          return b;
+        });
+      })
+      .then(function (b) { watch(b.job); })
+      .catch(function (e) { fail(e.message); });
+  });
+})();
+</script>
+{% endblock %}

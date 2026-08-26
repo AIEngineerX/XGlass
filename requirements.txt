@@ -1,0 +1,10 @@
+# core
+Pillow>=10.0
+numpy>=1.26
+requests>=2.31
+
+# web interface (python -m xglass serve)
+fastapi>=0.110
+uvicorn>=0.27
+jinja2>=3.1
+python-multipart>=0.0.9

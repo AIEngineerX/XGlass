@@ -1,0 +1,118 @@
+"""Perceptual hashing.
+
+A profile picture is reduced to a 256-bit fingerprint describing its coarse
+light/dark structure rather than its pixels, so re-encoding, rescaling and
+recolouring barely move it. Cropping *does* move it, so the reference image is
+fingerprinted at several crop levels instead — buying crop resistance once, at
+reference-build time, rather than demanding it of a single hash at match time.
+"""
+from __future__ import annotations
+
+import math
+from typing import Iterable, List, Sequence
+
+import numpy as np
+from PIL import Image, ImageOps
+
+HASH_SIZE = 16
+BITS = HASH_SIZE * HASH_SIZE          # 256
+DEFAULT_THRESHOLD = 78                # see docs/METHODOLOGY.md
+
+# Crop levels the reference is fingerprinted at, as a fraction trimmed per side.
+CROP_LEVELS: Sequence[float] = (0.0, 0.05, 0.10, 0.16, 0.22)
+# Zoom-outs, for copies pasted onto a padded background.
+PAD_LEVELS: Sequence[float] = (0.06, 0.12)
+
+_dct_cache: dict[int, np.ndarray] = {}
+
+
+def _dct_matrix(n: int) -> np.ndarray:
+    if n not in _dct_cache:
+        k = np.arange(n).reshape(-1, 1)
+        x = np.arange(n).reshape(1, -1)
+        m = np.cos(np.pi * (2 * x + 1) * k / (2 * n))
+        m[0] *= 1 / math.sqrt(2)
+        _dct_cache[n] = m * math.sqrt(2 / n)
+    return _dct_cache[n]
+
+
+def phash(img: Image.Image, hash_size: int = HASH_SIZE, factor: int = 4) -> int:
+    """DCT perceptual hash. Returns a hash_size**2-bit integer.
+
+    The DC term is excluded from the median so a flat image does not degenerate
+    into a hash of all ones.
+    """
+    n = hash_size * factor
+    grey = ImageOps.grayscale(img).resize((n, n), Image.Resampling.LANCZOS)
+    a = np.asarray(grey, dtype=np.float64)
+    d = _dct_matrix(n)
+    low = (d @ a @ d.T)[:hash_size, :hash_size].flatten()
+    bits = low > np.median(low[1:])
+    out = 0
+    for b in bits:
+        out = (out << 1) | int(b)
+    return out
+
+
+def hamming(a: int, b: int) -> int:
+    """Number of differing bits."""
+    return (a ^ b).bit_count()
+
+
+def _crop(img: Image.Image, frac: float) -> Image.Image:
+    if frac <= 0:
+        return img
+    w, h = img.size
+    box = (int(w * frac), int(h * frac), int(w * (1 - frac)), int(h * (1 - frac)))
+    return img.crop(box).resize((w, h), Image.Resampling.LANCZOS)
+
+
+def _pad(img: Image.Image, frac: float) -> Image.Image:
+    w, h = img.size
+    canvas = Image.new("RGB", (w, h), (255, 255, 255))
+    inner = img.resize((int(w * (1 - 2 * frac)), int(h * (1 - 2 * frac))), Image.Resampling.LANCZOS)
+    canvas.paste(inner, (int(w * frac), int(h * frac)))
+    return canvas
+
+
+def reference_set(img: Image.Image, hash_size: int = HASH_SIZE) -> List[int]:
+    """Fingerprint the reference across crop levels, padding, and mirroring.
+
+    This is the change that makes the whole approach work: a 12% crop sits at
+    24/64 bits against a single hash — inside the noise floor — but at 4/64
+    against this set.
+    """
+    img = img.convert("RGB")
+    out: List[int] = []
+    for frac in CROP_LEVELS:
+        variant = _crop(img, frac)
+        out.append(phash(variant, hash_size))
+        out.append(phash(ImageOps.mirror(variant), hash_size))
+    for frac in PAD_LEVELS:
+        variant = _pad(img, frac)
+        out.append(phash(variant, hash_size))
+        out.append(phash(ImageOps.mirror(variant), hash_size))
+    return out
+
+
+def distance(refs: Iterable[int], candidate: int) -> int:
+    """Closest match across the reference set."""
+    return min(hamming(r, candidate) for r in refs)
+
+
+def describe(d: int, threshold: int = DEFAULT_THRESHOLD) -> str:
+    """Plain-English reading of a distance, for people who don't count bits."""
+    if d == 0:
+        return "Identical copy"
+    if d <= 16:
+        return "Same picture, re-saved"
+    if d <= 40:
+        return "Same picture, resized or recoloured"
+    if d <= threshold:
+        return "Same picture, cropped or edited"
+    return "Different picture"
+
+
+def confidence(d: int, threshold: int = DEFAULT_THRESHOLD) -> float:
+    """How certain the picture match is, 0..1. Drives the ring in the UI."""
+    return max(0.0, min(1.0, 1 - d / threshold))
