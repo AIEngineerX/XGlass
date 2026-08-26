@@ -16,7 +16,14 @@ from PIL import Image, ImageOps
 
 HASH_SIZE = 16
 BITS = HASH_SIZE * HASH_SIZE          # 256
-DEFAULT_THRESHOLD = 78                # see docs/METHODOLOGY.md
+# Measured against 68 unrelated real profile pictures, the closest genuinely
+# unrelated pair sits at 78 — so a threshold of 78 has no margin at all. The
+# earlier figure of 104 came from a single scan's candidate pool, which was not
+# a representative sample. 70 keeps the furthest confirmed real copy (70) while
+# putting 8 bits between it and the nearest unrelated picture.
+#
+# Re-measure with `python -m tests.calibrate` before changing this.
+DEFAULT_THRESHOLD = 70                # see docs/METHODOLOGY.md
 
 # Crop levels the reference is fingerprinted at, as a fraction trimmed per side.
 CROP_LEVELS: Sequence[float] = (0.0, 0.05, 0.10, 0.16, 0.22)

@@ -106,13 +106,18 @@ From real scans against live accounts:
 |---|---|
 | Picture matches found in one scan | 14 |
 | Confirmed correct by visual inspection | 14 / 14 |
-| False positives | 0 |
-| Nearest non-match | 104/256, against a threshold of 78 |
+| False positives in that scan | 0 |
+| Closest unrelated pair, 68 real avatars | 78/256 |
+| Threshold | 70/256 |
 | Throughput | ~8 accounts/second |
 | Cost | none — no API key required |
 
-The gap between the furthest true match and the nearest false one was 26 bits
-of a 256-bit space. That margin, not the threshold value, is why this works.
+**The margin is narrow and the earlier claim was wrong.** A previous version of
+this README cited a 26-bit gap, taken from a single scan's candidate pool — not
+a representative sample. Measured across 68 unrelated public avatars, the
+closest unrelated pair sits at 78, so the real separation is roughly 70 versus
+78: an 8-bit window. Re-run `python -m tests.calibrate` against your own
+population before trusting it.
 
 **The finding that redirected the whole design:** an early version searched the
 target's replies and mentions, on the theory that an impersonator has to appear

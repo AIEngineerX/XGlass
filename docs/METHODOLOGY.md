@@ -108,12 +108,42 @@ properly needs a translation-tolerant descriptor rather than more fingerprints.
 
 ## 3. The match threshold
 
-**78 of 256 bits**, roughly 30%.
+**70 of 256 bits**, roughly 27%.
 
-In live scanning, confirmed copies landed at distances 0 to 70, and the nearest
-non-match sat at **104**. The threshold sits in a 26-bit no-man's-land with
-nothing in it. That empty gap, not the specific value, is the reason this works
-— the threshold was not tuned until it fit.
+### How it was actually measured, and a correction
+
+An earlier version of this document claimed a 26-bit margin: confirmed copies
+at 0-70, nearest non-match at 104. **That number was not representative.** It
+came from one scan's candidate pool, which was a narrow slice of one community,
+not a cross-section of real profile pictures.
+
+Measured properly — 68 unrelated public avatars, every pair compared through
+the full reference set (`python -m tests.calibrate`):
+
+| Class | Pairs | Closest | p05 | Median |
+|---|---|---|---|---|
+| Photographic | 1,190 | **78** | 98 | 112 |
+| Flat artwork | 1,190 | **80** | 100 | 112 |
+
+The closest genuinely unrelated pair sits at **78**. At the old threshold of 78
+the margin was therefore **zero**, not 26 bits.
+
+One pair came back at 16 — two accounts of the same organisation sharing a
+logo. That is a true positive, and it is worth stating because it is exactly
+the trap this harness exists to avoid: a "false positive rate" computed without
+checking whether the close pairs are genuinely unrelated is meaningless.
+
+**70** keeps the furthest confirmed real copy (a re-crop at distance 70) while
+leaving 8 bits between it and the nearest unrelated picture. That is a real but
+narrow margin, and it is the honest figure.
+
+### What this implies
+
+The true separation is roughly **70 versus 78** — an 8-bit window in a 256-bit
+space. A larger avatar sample would likely find unrelated pairs closer than 78
+and squeeze it further. Anyone deploying this at scale should re-run the
+calibration harness against their own population rather than trusting this
+number.
 
 ### The important caveat
 
@@ -122,10 +152,11 @@ photograph has rich tonal structure, so the DCT has real signal to work with
 and unrelated photographs land far apart.
 
 Flat artwork behaves differently. Cartoon avatars, logos and generated
-NFT-collection pictures share palettes, layouts and silhouettes by design, so
-members of the same collection sit much closer together and the gap narrows or
-disappears. **XGlass has not been calibrated for those**, and a scan of a
-cartoon avatar may produce false matches. Recalibrating means measuring the
+NFT-collection pictures share palettes, layouts and silhouettes by design.
+Measurement puts the closest unrelated flat pair at **80**, marginally *further*
+than the photographic figure of 78 — so flat artwork is not categorically worse
+across a broad sample. Within a single generated collection, however, members
+are far more alike than any of these pairs, and that case remains unmeasured. Recalibrating means measuring the
 distance distribution among unrelated avatars of that kind and moving the
 threshold below it.
 
