@@ -83,6 +83,27 @@ hash at match time. This is the change that makes the whole approach work, and
 it is protected by a regression test for that reason — it looks like redundant
 computation to anyone reading it later.
 
+### Why the reference set is not larger
+
+Every variant added to the reference set is another surface an unrelated image
+can match against. Two extensions were tried, measured, and rejected.
+
+**Off-centre crops.** A copier crops toward the subject's face, taking more
+from one side, and the symmetric set does not cover that — a corner-anchored
+crop sits at 116-120, missed completely. Adding corner-anchored fingerprints
+fixes it *exactly at the level fingerprinted*: a 10% corner crop matches at
+distance 0, and a 14% one at 116. Centred crops interpolate between levels
+because only the scale changes; off-centre crops reframe different content, so
+they do not. The coverage is a set of narrow islands, and a real crop will
+rarely land on one.
+
+**Black letterbox padding.** Padded copies were caught at distance 4, a clear
+win. But a black border dominates the DCT, and an unrelated dark image came
+within 76 bits of a threshold of 78. Two bits is not a margin.
+
+Both remain open gaps, listed under "what this cannot catch". Closing them
+properly needs a translation-tolerant descriptor rather than more fingerprints.
+
 ---
 
 ## 3. The match threshold

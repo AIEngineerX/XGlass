@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Dict, Optional
 
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile, File
+from fastapi.responses import Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -28,6 +29,7 @@ BASE = Path(__file__).parent
 JOB_TTL = 30 * 60          # seconds a finished scan stays retrievable
 MAX_JOBS = 64              # in-memory ceiling; oldest evicted first
 MAX_LIMIT = 500
+MAX_CONCURRENT_SCANS = 2   # process-wide; upstream is a volunteer service
 
 app = FastAPI(title="XGlass", version=__version__, docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
@@ -82,10 +84,21 @@ def index(request: Request):
     )
 
 
+@app.middleware("http")
+async def _headers(request: Request, call_next):
+    """A scan URL is effectively a bearer token — do not leak it via Referer."""
+    response = await call_next(request)
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    return response
+
+
 @app.post("/api/scan")
 async def start_scan(
     handle: str = Form(...),
-    limit: int = Form(DEFAULT_LIMIT),
+    # Constrained here so a non-numeric value is a 422, not a 500 from int().
+    limit: int = Form(DEFAULT_LIMIT, ge=20, le=MAX_LIMIT),
     picture: Optional[UploadFile] = File(None),
 ):
     try:
@@ -93,7 +106,14 @@ async def start_scan(
     except SourceError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    limit = max(20, min(int(limit or DEFAULT_LIMIT), MAX_LIMIT))
+    # One scan at a time per process. Without this, a handful of tabs can queue
+    # thousands of upstream requests against a free community API.
+    with _jobs_lock:
+        running = sum(1 for j in _jobs.values() if j.state == "running")
+    if running >= MAX_CONCURRENT_SCANS:
+        raise HTTPException(
+            status_code=429,
+            detail="A scan is already running. Wait for it to finish.")
 
     image = None
     if picture is not None and picture.filename:

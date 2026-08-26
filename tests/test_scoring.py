@@ -141,10 +141,24 @@ def test_a_shared_name_across_several_accounts_is_a_cluster():
     assert all("cluster" in codes(v) for v in members)
 
 
-def test_two_accounts_are_not_a_cluster():
-    members = [verdict(profile(f"foxacct{i}", name="Silver Fox")) for i in range(2)]
-    scoring.apply_clusters(members)
-    assert all(v.cluster is None for v in members)
+def test_a_pair_clusters_but_only_nudges():
+    """Pairs are the common case, so they count — but a pair is a hint and
+    five is a network, so the weight scales."""
+    pair = [verdict(profile(f"foxacct{i}", name="Silver Fox")) for i in range(2)]
+    scoring.apply_clusters(pair)
+    pair_weight = next(s.weight for s in pair[0].signals if s.code == "cluster")
+
+    network = [verdict(profile(f"foxnet{i}", name="Grey Wolf")) for i in range(5)]
+    scoring.apply_clusters(network)
+    net_weight = next(s.weight for s in network[0].signals if s.code == "cluster")
+
+    assert pair_weight < net_weight
+
+
+def test_a_lone_account_is_not_a_cluster():
+    solo = [verdict(profile("foxacct", name="Silver Fox"))]
+    scoring.apply_clusters(solo)
+    assert solo[0].cluster is None
 
 
 def test_articles_and_emoji_do_not_split_a_cluster():

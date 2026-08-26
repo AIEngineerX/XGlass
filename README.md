@@ -87,6 +87,14 @@ none.
 - **The match threshold is calibrated for photographic profile pictures.**
   Cartoon, logo and NFT-collection avatars are visually much closer to each
   other and need recalibration. See [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
+- **Off-centre cropping defeats it.** A copy cropped toward one corner reframes
+  the picture enough that the fingerprint no longer matches. Fingerprinting the
+  reference at corner-anchored windows was tried and measured: it covers a crop
+  at exactly the level fingerprinted and misses one two points away. This is
+  the most effective evasion, and it is open.
+- **Letterboxed copies on a black background** are missed, for a related
+  reason — covering them pulled unrelated dark images to within two bits of the
+  threshold.
 - **Using someone's picture is not proof of anything.** XGlass shows you the
   evidence. Judging it is your job.
 
@@ -128,6 +136,12 @@ XGlass reads only public profile data, through
 [fxtwitter](https://github.com/FixTweet/FixTweet)'s public API, and fetches
 pictures from X's own CDN. No API key, no login, no scraping of anything
 private.
+
+That API is a volunteer scrape of X, not an X service, and it is treated as
+untrusted input: response bodies are capped before parsing, the body's own
+status code is honoured, and a suspended account raises rather than being
+reported as missing — a suspended impersonator returned as "not found" would
+read as clean.
 
 `api.fxtwitter.com` is a free community service. Be considerate: XGlass
 rate-limits itself to 12 requests per second by default, and you should not

@@ -17,11 +17,13 @@ the whole of the attack surface, and it drives every control below.
 ### Handled
 
 **Server-side request forgery.** A handle is interpolated into a URL, so it is
-validated against X's own grammar (`^[A-Za-z0-9_]{1,15}$`) before it can reach
+validated against X's own grammar (`\A[A-Za-z0-9_]{1,15}\Z` — `\Z`, not `$`, because Python's `$` also matches before a trailing newline) before it can reach
 one. Separately, only two hosts may ever be contacted — `api.fxtwitter.com` and
 `pbs.twimg.com` — and that allowlist is re-checked **on every redirect hop**
 rather than trusted once, so an upstream redirect cannot walk the fetcher onto
-an internal address. Redirects are capped at three.
+an internal address. Port is pinned to 443 and the CDN host is pinned to
+`/profile_images/`-style paths, so a manipulated avatar URL cannot reach an
+arbitrary port or object. Redirects are capped at three.
 
 **Decompression bombs.** `Pillow`'s global pixel ceiling is lowered to 40
 megapixels, well below its default. Downloads are streamed and abandoned past
@@ -32,6 +34,12 @@ more trust than a fetched one.
 **Malformed images.** `Image.verify()` runs before decoding, and any failure
 raises rather than returning a partial image.
 
+**Untrusted upstream responses.** The profile API is a third party, not a
+trusted peer. Response bodies are capped at 512 KB before parsing, the body's
+own status code is honoured, and a suspended account raises rather than being
+reported as missing — a suspended impersonator returned as "not found" would
+read as clean.
+
 **Cross-site scripting.** Bios, display names and links are attacker-controlled
 text rendered into HTML. Jinja2 autoescaping is on and no template uses `|safe`
 on remote content.
@@ -41,13 +49,15 @@ concurrent jobs with a 30-minute TTL, oldest evicted first.
 
 ### Not handled — read before deploying publicly
 
-**There is no authentication and no per-user rate limiting.** The default bind
-is `127.0.0.1` deliberately. Exposed to the internet as-is, anyone can queue
+**There is no authentication and no per-IP rate limiting.** There is a
+process-wide cap of two concurrent scans and a self-imposed upstream rate
+limit, but neither is per-user. The default bind is `127.0.0.1` deliberately. Exposed to the internet as-is, anyone can queue
 scans that make hundreds of upstream requests each, using your IP and your
 goodwill with a free community API.
 
 If you deploy this publicly you must add, at minimum: authentication or a proof
-of work, per-IP rate limiting, and a queue depth limit. Consider swapping
+of work, per-IP rate limiting, and CSRF protection on `POST /api/scan` — there
+is none, so a cross-site form can start scans on a user's behalf. Consider swapping
 `api.fxtwitter.com` for a paid provider with your own key so the cost of abuse
 lands on you rather than on a volunteer service.
 

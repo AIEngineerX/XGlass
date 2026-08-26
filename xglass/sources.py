@@ -13,6 +13,7 @@ See SECURITY.md.
 from __future__ import annotations
 
 import io
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -20,7 +21,7 @@ from typing import Optional
 from urllib.parse import urlparse
 
 import requests
-from PIL import Image
+from PIL import Image, ImageOps
 
 # X allows 1-15 characters of [A-Za-z0-9_]. Anything else is not a handle and
 # must never reach a URL.
@@ -30,13 +31,22 @@ from PIL import Image
 # request URL. \Z anchors at the true end of the string.
 HANDLE_RE = re.compile(r"\A[A-Za-z0-9_]{1,15}\Z")
 
-ALLOWED_HOSTS = frozenset({"api.fxtwitter.com", "pbs.twimg.com"})
+# Host -> path prefixes that host is allowed to serve. An empty tuple means any
+# path. Pinning the path matters: without it a manipulated avatar_url can pull
+# any object from the CDN, not just a profile picture.
+ALLOWED: dict[str, tuple[str, ...]] = {
+    "api.fxtwitter.com": (),
+    "pbs.twimg.com": ("/profile_images/", "/profile_banners/", "/media/"),
+}
+ALLOWED_HOSTS = frozenset(ALLOWED)
+ALLOWED_PORTS = frozenset({443, None})      # None = the https default
 
 PROFILE_ENDPOINT = "https://api.fxtwitter.com/{handle}"
 USER_AGENT = "XGlass/0.1 (+https://github.com/AIEngineerX/XGlass)"
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024        # 8 MB
 MAX_IMAGE_PIXELS = 40_000_000            # decompression-bomb ceiling
+MAX_PROFILE_BYTES = 512 * 1024           # a profile JSON is a few KB
 MAX_REDIRECTS = 3
 TIMEOUT = (5, 20)                        # connect, read
 
@@ -67,9 +77,22 @@ def require_handle(handle: str) -> str:
 
 
 def _check_host(url: str) -> None:
+    """Scheme, host, port and path prefix. Re-run on every redirect hop."""
     parsed = urlparse(url)
-    if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
-        raise UnsafeURL(f"Refusing to fetch {parsed.scheme}://{parsed.hostname}")
+    if parsed.scheme != "https":
+        raise UnsafeURL(f"Refusing non-https URL: {parsed.scheme}://{parsed.hostname}")
+    host = (parsed.hostname or "").lower()
+    if host not in ALLOWED:
+        raise UnsafeURL(f"Refusing to fetch host {host or '(none)'}")
+    try:
+        port = parsed.port
+    except ValueError:                      # malformed port in the authority
+        raise UnsafeURL("Refusing URL with an unparseable port")
+    if port not in ALLOWED_PORTS:
+        raise UnsafeURL(f"Refusing non-standard port {port} on {host}")
+    prefixes = ALLOWED[host]
+    if prefixes and not any(parsed.path.startswith(p) for p in prefixes):
+        raise UnsafeURL(f"Refusing path {parsed.path!r} on {host}")
 
 
 def _session() -> requests.Session:
@@ -107,6 +130,7 @@ class Profile:
     joined: Optional[datetime] = None
     verified: bool = False
     avatar_url: str = ""
+    bio_urls: tuple = ()          # links inside the bio, not the website field
     raw: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -118,6 +142,35 @@ class Profile:
     @property
     def profile_url(self) -> str:
         return f"https://x.com/{self.handle}"
+
+
+def _bio_urls(user: dict) -> tuple:
+    """Links inside the bio text.
+
+    A funnel usually lives in the bio, not in the website field, so scoring
+    only the website field misses the commonest placement.
+    """
+    out = []
+    raw = user.get("raw_description") or {}
+    for facet in (raw.get("facets") or []):
+        url = facet.get("display_url") or facet.get("expanded_url") or facet.get("url")
+        if url:
+            out.append(url)
+    entities = ((user.get("profile_bio") or {}).get("entities") or {})
+    for section in ("description", "url"):
+        for item in ((entities.get(section) or {}).get("urls") or []):
+            url = item.get("display_url") or item.get("expanded_url")
+            if url:
+                out.append(url)
+    text = user.get("description") or ""
+    out.extend(re.findall(r"(?:https?://)?(?:[\w-]+\.)+[a-z]{2,}(?:/[^\s]*)?", text, re.I))
+    seen, unique = set(), []
+    for url in out:
+        key = url.lower().strip("/")
+        if key not in seen:
+            seen.add(key)
+            unique.append(url)
+    return tuple(unique[:10])
 
 
 def _parse_joined(value: str) -> Optional[datetime]:
@@ -134,21 +187,49 @@ def fetch_profile(handle: str, session: Optional[requests.Session] = None) -> Op
     scanner that silently treats failures as clean under-reports.
     """
     h = require_handle(handle)
-    resp = _get(PROFILE_ENDPOINT.format(handle=h), session)
-    if resp.status_code == 404:
-        return None
-    if resp.status_code == 429:
-        raise SourceError("Upstream rate limit reached. Slow down and retry.")
-    if resp.status_code >= 400:
-        raise SourceError(f"Profile lookup failed ({resp.status_code})")
+    resp = _get(PROFILE_ENDPOINT.format(handle=h), session, stream=True)
+    try:
+        if resp.status_code == 404:
+            return None
+        if resp.status_code == 429:
+            raise SourceError("Upstream rate limit reached. Slow down and retry.")
+        if resp.status_code >= 400:
+            raise SourceError(f"Profile lookup failed ({resp.status_code})")
 
-    payload = resp.json()
+        # Upstream is a third-party service, not a trusted peer. Bound the body
+        # rather than handing an unbounded stream to the JSON parser.
+        body = bytearray()
+        for chunk in resp.iter_content(32 * 1024):
+            body.extend(chunk)
+            if len(body) > MAX_PROFILE_BYTES:
+                raise SourceError("Profile response was implausibly large")
+    finally:
+        resp.close()
+
+    try:
+        payload = json.loads(body)
+    except ValueError as exc:
+        raise SourceError("Profile response was not valid JSON") from exc
+
+    # The body carries its own status. A suspended account is not a missing
+    # one, and reporting it as missing makes a suspended impersonator look
+    # clean — the worst failure mode a detector has.
+    reason = str(payload.get("reason") or "").lower()
+    if reason in ("suspended", "protected", "private"):
+        raise SourceError(f"@{h} is {reason}")
+    code = payload.get("code")
+    if code is not None and int(code) != 200:
+        if int(code) == 404:
+            return None
+        raise SourceError(f"Profile lookup failed upstream (code {code})")
+
     user = payload.get("user")
     if not user:
         return None
 
     website = user.get("website") or {}
     verification = user.get("verification") or {}
+    bio_urls = _bio_urls(user)
     return Profile(
         handle=user.get("screen_name") or h,
         name=user.get("name") or "",
@@ -159,16 +240,20 @@ def fetch_profile(handle: str, session: Optional[requests.Session] = None) -> Op
         joined=_parse_joined(user.get("joined") or ""),
         verified=bool(verification.get("verified")),
         avatar_url=user.get("avatar_url") or "",
+        bio_urls=bio_urls,
         raw=user,
     )
 
 
+# _normal is 48px, _bigger 73px, _mini 24px, and X also serves _200x200 and
+# other explicit sizes. Anything under 400px is too small to fingerprint well,
+# so normalise every known variant rather than a hand-listed three.
+_SIZE_SUFFIX = re.compile(r"_(?:normal|bigger|mini|\d{2,4}x\d{2,4})(?=\.[A-Za-z0-9]+$|$)")
+
+
 def full_size(avatar_url: str) -> str:
-    """X serves a 48px avatar by default — far too small to fingerprint."""
-    for suffix in ("_normal", "_bigger", "_mini"):
-        if suffix in avatar_url:
-            return avatar_url.replace(suffix, "_400x400")
-    return avatar_url
+    """Rewrite an avatar URL to the 400x400 variant."""
+    return _SIZE_SUFFIX.sub("_400x400", avatar_url or "")
 
 
 def fetch_image(url: str, session: Optional[requests.Session] = None) -> Image.Image:
@@ -206,6 +291,20 @@ def decode_image(data: bytes) -> Image.Image:
         img = Image.open(io.BytesIO(data))
         if img.width * img.height > MAX_IMAGE_PIXELS:
             raise SourceError("Image dimensions exceed the limit")
+
+        # A photo straight off a phone carries its orientation in EXIF rather
+        # than in the pixels. Without this, an uploaded reference hashes in
+        # disk orientation and misses the very copies it is looking for.
+        img = ImageOps.exif_transpose(img) or img
+
+        # Flatten transparency onto white rather than letting convert("RGB")
+        # discard the alpha channel. X serves opaque JPEGs, so a transparent
+        # PNG must be composited the same way to hash alike.
+        if img.mode in ("RGBA", "LA", "P"):
+            img = img.convert("RGBA")
+            canvas = Image.new("RGB", img.size, (255, 255, 255))
+            canvas.paste(img, mask=img.split()[-1])
+            return canvas
         return img.convert("RGB")
     except SourceError:
         raise

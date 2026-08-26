@@ -20,7 +20,8 @@ DEFAULT_THRESHOLD = 78                # see docs/METHODOLOGY.md
 
 # Crop levels the reference is fingerprinted at, as a fraction trimmed per side.
 CROP_LEVELS: Sequence[float] = (0.0, 0.05, 0.10, 0.16, 0.22)
-# Zoom-outs, for copies pasted onto a padded background.
+# Zoom-outs, for copies pasted onto a padded background. Each is rendered on
+# white and on black, because X letterboxes both ways.
 PAD_LEVELS: Sequence[float] = (0.06, 0.12)
 
 _dct_cache: dict[int, np.ndarray] = {}
@@ -67,12 +68,29 @@ def _crop(img: Image.Image, frac: float) -> Image.Image:
     return img.crop(box).resize((w, h), Image.Resampling.LANCZOS)
 
 
-def _pad(img: Image.Image, frac: float) -> Image.Image:
+def _pad(img: Image.Image, frac: float, colour=(255, 255, 255)) -> Image.Image:
     w, h = img.size
-    canvas = Image.new("RGB", (w, h), (255, 255, 255))
+    canvas = Image.new("RGB", (w, h), colour)
     inner = img.resize((int(w * (1 - 2 * frac)), int(h * (1 - 2 * frac))), Image.Resampling.LANCZOS)
     canvas.paste(inner, (int(w * frac), int(h * frac)))
     return canvas
+
+
+# The reference set is deliberately small. Two extensions were tried, measured,
+# and rejected — every added variant is another surface an unrelated image can
+# match against:
+#
+#   Off-centre crops. Corner-anchored windows match a crop at exactly the
+#   reference level at distance 0, but one two percentage points away sits at
+#   100+ and is missed. Centred crops interpolate between levels because only
+#   the scale changes; off-centre crops reframe different content, so they do
+#   not. The coverage is a set of narrow islands, not a range.
+#
+#   Black letterbox padding. It caught padded copies at distance 4, but a black
+#   border dominates the DCT: an unrelated dark image came within 76 bits of a
+#   threshold of 78. Two bits of margin is not margin.
+#
+# Both remain known gaps. See docs/METHODOLOGY.md.
 
 
 def reference_set(img: Image.Image, hash_size: int = HASH_SIZE) -> List[int]:

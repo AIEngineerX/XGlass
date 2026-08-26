@@ -40,6 +40,17 @@ SUFFIXES: Sequence[str] = (
 )
 PREFIXES: Sequence[str] = ("mr", "ms", "the", "real", "official", "its", "iam", "x")
 
+# Region and product tails, which brand "support" farms lean on heavily.
+REGIONS: Sequence[str] = ("us", "uk", "eu", "ng", "in", "id", "ph", "br", "ca", "au")
+PRODUCTS: Sequence[str] = ("app", "pay", "io", "ai", "vip", "pro", "plus", "web")
+
+# Sequences that read as a single letter at profile-picture size. A 1:1 table
+# cannot express these, and they are common in handle squatting.
+MULTI_GLYPHS: Sequence[tuple] = (
+    ("m", "rn"), ("rn", "m"), ("w", "vv"), ("vv", "w"),
+    ("d", "cl"), ("cl", "d"), ("nn", "m"), ("ii", "u"),
+)
+
 _word = re.compile(r"[a-z0-9]+")
 
 
@@ -91,6 +102,65 @@ def _affixed(term: str) -> Iterator[str]:
     for prefix in PREFIXES:
         yield prefix + term
     yield "_" + term
+
+
+def _multi_glyph(handle: str) -> Iterator[str]:
+    """Multi-character lookalikes: rn reads as m, vv as w, cl as d.
+
+    A 1:1 substitution table cannot express these, and they are among the most
+    used shapes in handle squatting after 0/o.
+    """
+    for a, b in MULTI_GLYPHS:
+        start = 0
+        while True:
+            i = handle.find(a, start)
+            if i < 0:
+                break
+            candidate = handle[:i] + b + handle[i + len(a):]
+            if len(candidate) <= MAX_HANDLE_LEN:
+                yield candidate
+            start = i + 1
+
+
+def _typos(handle: str) -> Iterator[str]:
+    """Edit-distance-1 neighbours: deletions and adjacent transpositions.
+
+    Stems only ever chop the tail, so an interior slip — dropping a letter or
+    swapping two — was never generated. That is the classic typosquat.
+    """
+    for i in range(len(handle)):                       # deletion
+        candidate = handle[:i] + handle[i + 1:]
+        if len(candidate) >= 3:
+            yield candidate
+    for i in range(len(handle) - 1):                   # adjacent transposition
+        if handle[i] != handle[i + 1]:
+            yield handle[:i] + handle[i + 1] + handle[i] + handle[i + 2:]
+
+
+def _underscore_variants(handle: str) -> Iterator[str]:
+    """Removal as well as insertion — real_user and realuser are both squats."""
+    if "_" not in handle:
+        return
+    yield handle.replace("_", "")
+    for i, char in enumerate(handle):
+        if char == "_":
+            yield handle[:i] + handle[i + 1:]
+
+
+def _substituted_tail(term: str) -> Iterator[str]:
+    """Replace the tail rather than append to it.
+
+    A 13-15 character handle has no room left for "official" or "support", so
+    appending generates nothing useful for exactly the well-established
+    accounts most worth impersonating.
+    """
+    for suffix in ("official", "support", "help", "real", "hq"):
+        room = MAX_HANDLE_LEN - len(suffix)
+        if room < 4:
+            continue
+        stem = term[:room]
+        if stem and stem != term:
+            yield stem + suffix
 
 
 def stems(handle: str) -> List[str]:
@@ -184,19 +254,44 @@ def permutations(
             if add(candidate):
                 return out
 
-    # 7. Identity words with affixes.
+    # 7. Multi-character lookalikes and underscore removal.
+    for candidate in _multi_glyph(handle):
+        if add(candidate):
+            return out
+    for candidate in _underscore_variants(handle):
+        if add(candidate):
+            return out
+
+    # 8. Tail substitution, so long handles still get "official"/"support".
+    for root in roots:
+        for candidate in _substituted_tail(root):
+            if add(candidate):
+                return out
+
+    # 9. Region and product tails.
+    for root in roots[:2]:
+        for tail in tuple(REGIONS) + tuple(PRODUCTS):
+            if add(root + tail):
+                return out
+
+    # 10. Edit-distance-1 typos: interior deletions and transpositions.
+    for candidate in _typos(handle):
+        if add(candidate):
+            return out
+
+    # 11. Identity words with affixes.
     for term in terms[1:]:
         for candidate in _affixed(term):
             if add(candidate):
                 return out
 
-    # 8. Numbered variants of each stem. Catches @realuser042.
+    # 12. Numbered variants of each stem. Catches @realuser042.
     for root in roots:
         for candidate in _numbered(root):
             if add(candidate):
                 return out
 
-    # 9. Two-character lookalike spellings. Large, so it goes last.
+    # 13. Two-character lookalike spellings. Large, so it goes last.
     for candidate in _homoglyph_swaps(handle, depth=2):
         if add(candidate):
             return out
