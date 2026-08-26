@@ -1,9 +1,12 @@
 # Methodology
 
 How XGlass decides that two pictures are the same, and that an account is
-impersonating another. Every number here came from measurement against live
-accounts; where something is a judgement call rather than a measurement, it
-says so.
+impersonating another.
+
+Every number and figure below is produced by `python -m tests.benchmark`, run
+against a pool of real public profile pictures. Where something is a judgement
+call rather than a measurement, it says so. Where an earlier claim turned out to
+be wrong, the correction is left visible rather than quietly edited out.
 
 ---
 
@@ -13,7 +16,7 @@ Each image is reduced to a **256-bit DCT perceptual hash**:
 
 1. Convert to greyscale and resize to 64×64.
 2. Apply a 2-D discrete cosine transform.
-3. Keep the top-left 16×16 block — the lowest spatial frequencies, which encode
+3. Keep the top-left 16×16 block: the lowest spatial frequencies, which encode
    coarse light and dark structure rather than detail.
 4. Compare each coefficient to the median of the block and emit one bit.
 
@@ -31,7 +34,7 @@ Perceptual distance: **0**.
 
 ### Why 256 bits and not 64
 
-Both discriminate equally well — the relative gap between matches and
+Both discriminate equally well: the relative gap between matches and
 non-matches held at roughly 23% of the bit width at 64, 144 and 256 bits. The
 difference is collision probability at scale. At 64 bits with a proportionate
 threshold, random collision probability is around 4×10⁻⁷; at 256 bits it is
@@ -39,6 +42,8 @@ around 10⁻¹⁰. Same accuracy, three orders of magnitude fewer false alarms
 across a large sweep, for negligible extra cost.
 
 ---
+
+![Separation between copies and unrelated pictures](images/separation.png)
 
 ## 2. The crop-augmented reference
 
@@ -80,8 +85,33 @@ The same transform set, against the augmented reference:
 
 Crop resistance is bought once, cheaply, instead of being demanded of a single
 hash at match time. This is the change that makes the whole approach work, and
-it is protected by a regression test for that reason — it looks like redundant
+it is protected by a regression test for that reason, it looks like redundant
 computation to anyone reading it later.
+
+### What actually survives
+
+The synthetic transform figures above are from fixtures. Against 20 real
+profile pictures the picture is less flattering, and this is the honest table:
+
+![What survives a copy](images/transforms.png)
+
+| Transform | Detected on | Worst distance |
+|---|---|---|
+| Identical, mirrored | 100% | 0 |
+| Cropped 5% | 100% | 8 |
+| Re-saved q95, downscaled to 96px, saturation −50% | 100% | 10 |
+| Brightness +20% | 100% | 16 |
+| Recompressed q40 | 100% | 24 |
+| White border | 100% | 50 |
+| Cropped 12% | 95% | 74 |
+| Rotated 3° | 90% | 78 |
+| **Cropped 20%** | **80%** | **98** |
+
+Re-encoding, rescaling, recolouring and mirroring are solved. Cropping is not.
+A 20% crop reaches distance 98 on the worst picture, which no usable threshold
+can reach: 98 is well past the nearest unrelated pair at 76, so admitting it
+would admit unrelated pictures too. Heavy cropping is a genuine limit of the
+method rather than a tuning problem.
 
 ### Why the reference set is not larger
 
@@ -89,7 +119,7 @@ Every variant added to the reference set is another surface an unrelated image
 can match against. Two extensions were tried, measured, and rejected.
 
 **Off-centre crops.** A copier crops toward the subject's face, taking more
-from one side, and the symmetric set does not cover that — a corner-anchored
+from one side, and the symmetric set does not cover that, a corner-anchored
 crop sits at 116-120, missed completely. Adding corner-anchored fingerprints
 fixes it *exactly at the level fingerprinted*: a 10% corner crop matches at
 distance 0, and a 14% one at 116. Centred crops interpolate between levels
@@ -144,7 +174,7 @@ higher eats into the margin.
 
 ### What this implies
 
-The true separation is **70 versus 76** — a 6-bit window in a 256-bit space. A larger avatar sample would likely find unrelated pairs closer than 78
+The true separation is **70 versus 76**, a 6-bit window in a 256-bit space. A larger avatar sample would likely find unrelated pairs closer than 78
 and squeeze it further. Anyone deploying this at scale should re-run the
 calibration harness against their own population rather than trusting this
 number.
@@ -158,7 +188,7 @@ and unrelated photographs land far apart.
 Flat artwork behaves differently. Cartoon avatars, logos and generated
 NFT-collection pictures share palettes, layouts and silhouettes by design.
 Measurement puts the closest unrelated flat pair at **80**, marginally *further*
-than the photographic figure of 78 — so flat artwork is not categorically worse
+than the photographic figure of 78, so flat artwork is not categorically worse
 across a broad sample. Within a single generated collection, however, members
 are far more alike than any of these pairs, and that case remains unmeasured. Recalibrating means measuring the
 distance distribution among unrelated avatars of that kind and moving the
@@ -228,6 +258,8 @@ are a defensible ranking, not a calibrated probability.
 
 ---
 
+![Distance by picture type](images/by-picture-type.png)
+
 ## 5. Clusters
 
 Scored individually, a coordinated network of accounts sharing one display name
@@ -249,7 +281,7 @@ that stripping — without them, removing the article "a" turns "black" into
 ## 6. Discovery
 
 The original design assumed impersonators must appear near their target — in
-replies, mentions and quote-tweets — so the target's own audience was the
+replies, mentions and quote-tweets, so the target's own audience was the
 correct search space.
 
 **Measurement destroyed that assumption.** Of 14 confirmed matches in one scan,
@@ -273,6 +305,13 @@ worst offenders first:
 8. Numbered variants of each stem
 9. Two-character homoglyph substitutions
 
+![Discovery recall against scan depth](images/discovery-recall.png)
+
+Ordering matters more than completeness. At the default depth of 250 candidates
+the enumeration reaches 80% of known impersonation patterns, and 90% by 500. The
+remaining one uses a random suffix with no relationship to the handle and is not
+reachable by any enumeration.
+
 Two details that came directly from real misses:
 
 **Stems matter.** Real impersonator handles were built on the reference handle
@@ -285,5 +324,5 @@ the same account. Everything is generated lowercase.
 
 Against a set of known real impersonators, this enumeration reached **5 of 6
 within 357 candidates**. The sixth used a random suffix with no relationship to
-the original handle, and is not reachable by any enumeration — which is why
+the original handle, and is not reachable by any enumeration, which is why
 `extra_candidates` exists, for feeding in handles found some other way.

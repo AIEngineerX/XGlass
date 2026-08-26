@@ -19,7 +19,7 @@ the whole of the attack surface, and it drives every control below.
 **Server-side request forgery.** A handle is interpolated into a URL, so it is
 validated against X's own grammar (`\A[A-Za-z0-9_]{1,15}\Z` — `\Z`, not `$`, because Python's `$` also matches before a trailing newline) before it can reach
 one. Separately, only two hosts may ever be contacted — `api.fxtwitter.com` and
-`pbs.twimg.com` — and that allowlist is re-checked **on every redirect hop**
+`pbs.twimg.com`, and that allowlist is re-checked **on every redirect hop**
 rather than trusted once, so an upstream redirect cannot walk the fetcher onto
 an internal address. Port is pinned to 443 and the CDN host is pinned to
 `/profile_images/`-style paths, so a manipulated avatar URL cannot reach an
@@ -37,7 +37,7 @@ raises rather than returning a partial image.
 **Untrusted upstream responses.** The profile API is a third party, not a
 trusted peer. Response bodies are capped at 512 KB before parsing, the body's
 own status code is honoured, and a suspended account raises rather than being
-reported as missing — a suspended impersonator returned as "not found" would
+reported as missing, a suspended impersonator returned as "not found" would
 read as clean.
 
 **Cross-site scripting.** Bios, display names and links are attacker-controlled

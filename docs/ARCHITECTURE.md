@@ -41,37 +41,37 @@ web layer except the web layer.
 
 ## Modules
 
-**`sources.py`** — the security boundary. The only module that opens a socket.
+**`sources.py`**: the security boundary. The only module that opens a socket.
 Validates handles against X's grammar before they reach a URL, enforces a
 two-host allowlist on every redirect hop, and caps download size and decoded
 pixels. Returns a `Profile` dataclass. See [SECURITY.md](../SECURITY.md).
 
-**`hashing.py`** — pure functions over images, no I/O. `phash()` produces a
+**`hashing.py`**: pure functions over images, no I/O. `phash()` produces a
 256-bit fingerprint; `reference_set()` produces the fourteen crop- and
 mirror-augmented fingerprints of the reference; `distance()` returns the
 closest match across that set. Also holds `describe()`, which turns a bit
-distance into a sentence a person can read — the interface never shows the
+distance into a sentence a person can read: the interface never shows the
 number.
 
-**`discovery.py`** — pure string generation, no I/O and no knowledge of
+**`discovery.py`**: pure string generation, no I/O and no knowledge of
 scoring. Produces candidate handles ordered most-likely-first, so a scan capped
 at 100 still finds the obvious impersonations.
 
-**`scoring.py`** — turns a matched profile into a `Verdict`: a list of
+**`scoring.py`**: turns a matched profile into a `Verdict`: a list of
 `Signal`s, a tier, and separate confidence and reach. Every `Signal` carries
 both the sentence a person reads and the numeric weight, which stays out of the
 interface and appears only in the JSON export. `apply_clusters()` is the one
 function that looks across candidates rather than at one.
 
-**`scan.py`** — orchestration. Fingerprinting is effectively free; fetching is
+**`scan.py`**: orchestration. Fingerprinting is effectively free; fetching is
 not, so the thread pool and the process-wide token-bucket rate limiter both
 live here. Reports progress through a callback so the web layer can show it.
 
-**`server.py`** — FastAPI. A scan takes about a minute, so it runs as a
+**`server.py`**: FastAPI. A scan takes about a minute, so it runs as a
 background job the browser polls rather than a request that hangs. Jobs live in
 memory with a TTL and a hard cap.
 
-**`__main__.py`** — terminal entry point, and `serve` for the web interface.
+**`__main__.py`**: terminal entry point, and `serve` for the web interface.
 
 ## Data flow
 
@@ -98,7 +98,7 @@ between a user-supplied string and a request to an internal address.
 
 ## Testing
 
-`tests/` runs against real code and generated fixtures — no mocks. The
+`tests/` runs against real code and generated fixtures, with no mocks. The
 fixtures are synthesised at test time rather than committed, so the repository
 contains no real person's photograph.
 

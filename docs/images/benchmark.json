@@ -1,0 +1,28 @@
+{
+  "pool": 70,
+  "threshold": 70,
+  "unrelated_min": 76,
+  "unrelated_p05": 100,
+  "unrelated_median": 112,
+  "copies_max": 98,
+  "margin": -22,
+  "copies_leaked": 7,
+  "reliability": {
+    "cropped 20%": 80.0,
+    "rotated 3 deg": 90.0,
+    "cropped 12%": 95.0,
+    "white border": 100.0,
+    "recompressed q40": 100.0,
+    "brightness +20%": 100.0,
+    "re-saved q95": 100.0,
+    "downscaled to 96px": 100.0,
+    "saturation -50%": 100.0,
+    "cropped 5%": 100.0,
+    "identical": 100.0,
+    "mirrored": 100.0
+  },
+  "photographic_min": 78,
+  "flat_min": 80,
+  "recall_at_250": 0.8,
+  "candidates_generated": 603
+}

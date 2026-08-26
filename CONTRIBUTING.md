@@ -26,10 +26,13 @@ Python 3.10 or newer.
 transformed copy of a picture lands nearer than every unrelated picture, with
 the match threshold cleanly between them.
 
-If you change anything in `hashing.py` — the hash width, the DCT block, the
-crop levels, the reference set — run it and read the numbers, not just the
-pass/fail. A change that keeps the test green while narrowing the gap from 26
-bits to 4 has broken the tool without breaking the test.
+If you change anything in `hashing.py` (the hash width, the DCT block, the crop
+levels, the reference set) run it and read the numbers, not just the pass/fail.
+The real margin is 6 bits of 256. A change that keeps the test green while
+halving that has broken the tool without breaking the test.
+
+Better still, run `python -m tests.benchmark`. It measures against real avatars
+rather than synthetic fixtures, and regenerates the figures in the docs.
 
 The crop-augmentation test exists specifically to stop someone deleting the
 augmented reference set as redundant computation. It looks redundant. It is
@@ -65,17 +68,23 @@ is useful; "distance 48/256, +40" is not.
 
 ## Where help is genuinely needed
 
-**Threshold calibration for non-photographic avatars.** The current threshold
-is measured against photographs. Cartoon, logo and NFT-collection pictures sit
-much closer together and need their own measurement. This is the largest known
-gap and it needs data, not opinion.
+**Closing the heavy-crop gap.** A 20% crop is detected on four pictures in five,
+and an off-centre crop misses entirely. Corner-anchored reference fingerprints
+were tried and measured: they cover a crop at exactly the level fingerprinted
+and miss one two points away. Closing this properly needs a translation-tolerant
+descriptor, not more fingerprints. It is the largest open gap.
+
+**Threshold calibration for generated collections.** Members of a single NFT
+collection are far more alike than anything in the current sample and remain
+unmeasured. Broad flat artwork measured no worse than photographs (80 against
+78), so the concern is narrower than it first appeared, but it is untested.
 
 **Validating the scoring weights.** They are hand-tuned against a small number
 of real scans. Labelled data across many different accounts would let them be
 fitted properly, or replaced.
 
 **Face embeddings**, as an optional extra signal, to catch a *different
-photograph* of the same person — which perceptual hashing structurally cannot.
+photograph* of the same person, which perceptual hashing structurally cannot.
 It must stay optional and clearly labelled: face matching carries privacy
 implications that picture matching does not.
 
