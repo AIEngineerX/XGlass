@@ -4,9 +4,19 @@
 
 **X-ray for X.** Find the accounts wearing someone else's face.
 
-`alpha` · `MIT` · `python 3.10+` · `no API key`
+[![tests](https://github.com/AIEngineerX/XGlass/actions/workflows/tests.yml/badge.svg)](https://github.com/AIEngineerX/XGlass/actions/workflows/tests.yml)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![no API key](https://img.shields.io/badge/API%20key-not%20required-brightgreen.svg)](#what-it-talks-to)
 
 </div>
+
+![The XGlass results page](docs/images/interface.jpg)
+
+<div align="center"><sub>
+Accounts and pictures above are invented. A screenshot of a real scan would put
+real people, labelled as impersonators, into a public repository.
+</sub></div>
 
 ---
 
@@ -24,14 +34,40 @@ pretending to be them.
 
 XGlass runs on your machine, needs no API key, and takes about a minute.
 
-## Using it
+## Running it
+
+Three ways, depending on what you are doing.
+
+**Occasional use, no install.** Best for checking an account once.
+
+```bash
+pipx run --spec . xglass yourhandle
+```
+
+**Normal install.**
 
 ```bash
 pip install -r requirements.txt
-
-python -m xglass serve          # web interface on http://127.0.0.1:8000
-python -m xglass yourhandle     # or from the terminal
+python -m xglass yourhandle          # terminal
+python -m xglass serve               # web interface on http://127.0.0.1:8000
 ```
+
+**Docker**, if you would rather not install Python or you want the web interface
+running continuously:
+
+```bash
+docker compose up --build            # http://127.0.0.1:8000
+# or a one-off scan
+docker run --rm xglass python -m xglass yourhandle
+```
+
+> The compose file publishes to `127.0.0.1` deliberately. XGlass has no
+> authentication, and anyone who can reach it can queue scans that make hundreds
+> of upstream requests using your IP. Read [SECURITY.md](SECURITY.md) before
+> exposing it.
+>
+> The image has not been built and run by the author. Everything it depends on
+> is verified, but if it fails, that is a bug worth reporting.
 
 Give it a handle and it will fetch that account's picture, enumerate the
 lookalike handles around its name, fingerprint every candidate picture it finds,

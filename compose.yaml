@@ -1,0 +1,17 @@
+services:
+  xglass:
+    build: .
+    # Published to loopback only. XGlass has no authentication, and anyone who
+    # can reach it can queue scans that make hundreds of upstream requests using
+    # your IP. See SECURITY.md before changing this.
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m

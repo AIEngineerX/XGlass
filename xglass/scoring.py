@@ -329,7 +329,7 @@ def score(candidate: Profile, reference: Profile, distance: int,
                                   f"Links to a lookalike domain: {shown}", 35))
         elif cand_hosts & FUNNEL_HOSTS:
             funnel = next(iter(cand_hosts & FUNNEL_HOSTS))
-            signals.append(Signal("funnel", f"Funnels to a chat app: {funnel}", 20))
+            signals.append(Signal("funnel", f"Sends people off-platform to {funnel}", 20))
 
     if (_tokens(handle) | name_tokens) & SUPPORT_WORDS:
         signals.append(Signal("support_pose",

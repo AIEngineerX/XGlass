@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.playwright-mcp
+dist
+build
+*.egg-info
+# Scan output contains real people's handles and pictures.
+out
+docs/images
+tests
