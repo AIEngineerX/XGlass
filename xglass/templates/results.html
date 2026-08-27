@@ -8,7 +8,8 @@
 {% block body %}
 <header class="pane top" data-glass>
   <div class="lens xl" style="--deg:360deg">
-    <img src="{{ r.reference.avatar_url }}" alt="Profile picture of @{{ r.reference.handle }}">
+    <img src="{% if r.reference_thumb %}/scan/{{ job }}/reference.jpg{% else %}{{ r.reference.avatar_url }}{% endif %}"
+         alt="{% if r.reference_source == 'upload' %}The picture you supplied{% else %}Profile picture of @{{ r.reference.handle }}{% endif %}">
   </div>
   <div>
     <div class="mark">XGlass · X-ray for X</div>
@@ -20,7 +21,8 @@
     <p class="sub">
       Compared against <a href="{{ r.reference.profile_url }}" target="_blank" rel="noopener">@{{ r.reference.handle }}</a>
       — {{ r.reference.name }}, {{ "{:,}".format(r.reference.followers) }} followers.
-      {% if r.reference_source == 'upload' %}Searching for a picture you supplied.{% endif %}
+      {% if r.reference_source == 'upload' %}<b>Searching for the picture you supplied</b>, not that
+      account's current one.{% endif %}
       Checked {{ "{:,}".format(r.existing) }} real accounts out of {{ "{:,}".format(r.checked) }} name variations,
       in {{ r.duration|round|int }} seconds.
     </p>

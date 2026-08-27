@@ -60,6 +60,10 @@ class ScanResult:
     threshold: int = hashing.DEFAULT_THRESHOLD
     duration: float = 0.0
     reference_source: str = "account"     # "account" or "upload"
+    # A thumbnail of the picture actually searched for. When someone uploads an
+    # old avatar, showing the account's current one as "the reference" is simply
+    # wrong. Small on purpose: jobs are held in memory.
+    reference_thumb: bytes = b""
     errors: List[str] = field(default_factory=list)
 
     @property
@@ -113,6 +117,15 @@ def scan(
     )
 
     result = ScanResult(reference=reference, threshold=threshold, reference_source=source)
+    try:
+        import io as _io
+        thumb = reference_image.copy()
+        thumb.thumbnail((400, 400), Image.Resampling.LANCZOS)
+        buf = _io.BytesIO()
+        thumb.convert("RGB").save(buf, "JPEG", quality=82)
+        result.reference_thumb = buf.getvalue()
+    except Exception:
+        result.reference_thumb = b""
     total = len(candidates)
     done = threading.Lock()
     counter = {"n": 0}

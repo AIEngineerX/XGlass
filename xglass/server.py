@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Dict, Optional
 
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile, File
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -236,6 +236,20 @@ def scan_page(request: Request, job_id: str):
             "version": __version__,
         },
     )
+
+
+@app.get("/scan/{job_id}/reference.jpg")
+def scan_reference(job_id: str):
+    """The picture the scan actually searched for.
+
+    Serving the account's current avatar here would be wrong whenever someone
+    uploaded a different one, which is the whole point of the upload field.
+    """
+    job = _jobs.get(job_id)
+    if not job or not job.result or not job.result.reference_thumb:
+        raise HTTPException(status_code=404, detail="No reference picture for that scan.")
+    return Response(content=job.result.reference_thumb, media_type="image/jpeg",
+                    headers={"Cache-Control": "private, max-age=600"})
 
 
 @app.get("/healthz")

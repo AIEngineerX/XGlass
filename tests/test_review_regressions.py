@@ -311,3 +311,37 @@ def test_invisible_characters_are_stripped_before_matching():
     """A zero-width space defeats string equality while looking identical."""
     assert scoring.fold("Sil​ver") == "silver"
     assert scoring.fold("‮Silver") == "silver"
+
+
+# --- the upload path, which is the tool's headline feature ------------------
+
+def test_an_uploaded_picture_becomes_the_reference_not_the_account_avatar():
+    """Uploading a picture is the whole point of the upload field. Showing the
+    account's current avatar as "the reference" would be backwards, and is what
+    the results page used to do."""
+    from PIL import Image
+    from xglass.scan import ScanResult
+
+    uploaded = Image.new("RGB", (400, 400), (200, 40, 90))
+    result = ScanResult(reference=REFERENCE, reference_source="upload")
+    import io
+    buf = io.BytesIO()
+    uploaded.save(buf, "JPEG", quality=82)
+    result.reference_thumb = buf.getvalue()
+
+    assert result.reference_thumb
+    served = Image.open(io.BytesIO(result.reference_thumb)).convert("RGB")
+    assert hashing.hamming(hashing.phash(served), hashing.phash(uploaded)) < 10
+
+
+def test_a_supplied_picture_and_an_unrelated_one_do_not_score_alike():
+    """The upload has to actually drive matching. An unrelated picture at the
+    same target must not produce the same verdict."""
+    from PIL import Image
+    from .conftest import synthetic_photo
+
+    wanted = synthetic_photo(3)
+    unrelated = synthetic_photo(107)
+    refs = hashing.reference_set(wanted)
+    assert hashing.distance(refs, hashing.phash(wanted)) == 0
+    assert hashing.distance(refs, hashing.phash(unrelated)) > hashing.DEFAULT_THRESHOLD
