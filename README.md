@@ -157,20 +157,39 @@ and the rest of the design follows from that.
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to work on it |
 | [CHANGELOG.md](CHANGELOG.md) | What changed, and what was corrected |
 
-## Data sources
+## What it talks to
 
-XGlass reads public profile data through
-[fxtwitter](https://github.com/FixTweet/FixTweet)'s API and fetches pictures from
-X's CDN. No API key, no login, nothing private.
+**No API key, no login, no account.** XGlass reads only public data, and it
+contacts exactly three hosts. Nothing else is reachable: the allowlist is
+enforced on every redirect hop, ports are pinned to 443, and two of the three are
+restricted to specific paths.
 
-That API is a volunteer scrape of X rather than an X service, so it is treated as
-untrusted input. Response bodies are capped before parsing, the body's own status
-code is honoured, and a suspended account raises rather than being reported as
+| Host | What for | When |
+|---|---|---|
+| `api.fxtwitter.com` | Public profile fields: name, bio, links, follower count, join date, verification, avatar and banner URLs, handle-rename count | Once per candidate |
+| `pbs.twimg.com` | The pictures themselves, from X's own CDN | Once per candidate |
+| `api.memory.lol` | Handles an account was previously observed using | Only for accounts that already matched |
+
+`api.fxtwitter.com` is [FixTweet](https://github.com/FixTweet/FixTweet)'s public
+API. It is a volunteer scrape of X rather than an X service, so XGlass treats it
+as untrusted input: bodies are capped before parsing, the body's own status code
+is honoured, and a suspended account raises rather than being reported as
 missing. A suspended impersonator returned as "not found" would read as clean.
 
-It is also a free community service. XGlass rate-limits itself to 12 requests per
+[`api.memory.lol`](https://github.com/travisbrown/memory.lol) is a public archive
+of observed X handle history. It is queried for matches only, so it sees a
+handful of account ids per scan rather than every handle guessed, and its
+failures are swallowed because history is an enrichment rather than a
+requirement. **If you would rather not contact it, remove it from `ALLOWED` in
+`xglass/sources.py`** and handle history simply returns empty.
+
+Both are free community services. XGlass rate-limits itself to 12 requests per
 second and you should not raise that. If you need volume, swap in a paid X data
-provider. The source interface is two functions.
+provider: the source interface is two functions, described in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+Nothing is stored between scans, no scan history is kept, and no credential is
+ever asked for or handled.
 
 ## Requirements
 

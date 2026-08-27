@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Pillow decodes untrusted image data and is the dependency most worth
+  # keeping current. See SECURITY.md.
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly

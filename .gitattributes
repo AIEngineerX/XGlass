@@ -1,0 +1,20 @@
+# Normalise line endings in the repository. Without this, a checkout on Windows
+# commits CRLF back and every file shows as modified on Linux, and CI runs on
+# both.
+* text=auto eol=lf
+
+# Windows-native files keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary: never touch, never diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.whl binary
+
+# Generated figures: exclude from language stats and collapse in diffs.
+docs/images/* linguist-generated=true
