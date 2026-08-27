@@ -284,13 +284,23 @@ The original design assumed impersonators must appear near their target — in
 replies, mentions and quote-tweets, so the target's own audience was the
 correct search space.
 
-**Measurement destroyed that assumption.** Of 14 confirmed matches in one scan,
-**12 never appeared in a seven-day sweep of replies and mentions**, including
-every single high-reach account among them.
+A measurement appeared to destroy that assumption: of 14 confirmed matches, 12
+never appeared in a seven-day sweep of replies and mentions.
 
-Impersonators do not reply to the victim. They squat the victim's *name-space*
-and reach the audience through search, follows and DMs. Proximity to a timeline
-is not proximity to an audience.
+**That reasoning was circular, and it is left here as a correction rather than
+deleted.** Those 14 were found *by name-space enumeration*, then tested for
+presence in replies. The sample was selected for the property being measured, so
+the result was guaranteed and says nothing about whether impersonators appear in
+timelines generally. Celebrity giveaway reply-spam is a large, documented
+population that does exactly that.
+
+What survives: name-space enumeration reaches a real population, and the
+research supports it — Nguyen et al. (USENIX Security 2025) found 91% of
+impersonator handles in payment-reroute attacks were edit-distance 1 from the
+victim's. What does not survive is the claim that proximity is worthless. It
+reaches a different population, and dropping it was a mistake.
+
+See [FINDINGS.md](FINDINGS.md) section 4.
 
 Discovery is therefore enumeration, ordered so a truncated scan still finds the
 worst offenders first:

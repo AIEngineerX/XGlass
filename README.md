@@ -2,7 +2,10 @@
 
 # XGlass
 
-**X-ray for X.** Find the accounts wearing someone else's face.
+**X-ray for X.** Find accounts that copied your profile picture *and* your name.
+
+*Read [what works and what doesn't](docs/FINDINGS.md) before trusting any tool
+for this, including this one.*
 
 [![tests](https://github.com/AIEngineerX/XGlass/actions/workflows/tests.yml/badge.svg)](https://github.com/AIEngineerX/XGlass/actions/workflows/tests.yml)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
@@ -19,6 +22,21 @@ real people, labelled as impersonators, into a public repository.
 </sub></div>
 
 ---
+
+## Read this first
+
+XGlass cannot answer *"who is using my profile picture?"* Nobody can, from
+outside X — no index of X avatars exists, reverse image search returns nothing
+for them, and a general-purpose model with search will out-find this tool on a
+one-off check.
+
+What it does is narrower and repeatable: given a handle, it checks the lookalike
+handles around that name for copies of the picture, deterministically and for
+free. That covers the impersonation shape that research shows takes money, and
+misses the one that steals a face and invents a new person.
+
+[docs/FINDINGS.md](docs/FINDINGS.md) is the honest account, with the
+measurements. It is the more useful half of this repository.
 
 ## Why
 
@@ -186,6 +204,7 @@ and the rest of the design follows from that.
 
 | | |
 |---|---|
+| **[docs/FINDINGS.md](docs/FINDINGS.md)** | **What works, what doesn't, and why — start here** |
 | [docs/METHODOLOGY.md](docs/METHODOLOGY.md) | How matching and scoring work, and how they were calibrated |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module layout and data flow |
 | [docs/RESPONSIBLE-USE.md](docs/RESPONSIBLE-USE.md) | What this tool must not be used for |
